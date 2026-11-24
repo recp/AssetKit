@@ -51,6 +51,7 @@ typedef struct WOBJExpState {
   char            *outDir;
   char            *mtlPath;
   char            *mtlBaseName;
+  const char      *groups;
   WOBJExpWriter    w;
   uint32_t         materialCount;
   uint32_t         materialUsedCount;

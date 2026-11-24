@@ -38,6 +38,24 @@ static
 void
 wobj_prepareMissingDefaults(WOState * __restrict wst);
 
+static const char*
+wobj_name_span(const char *p, size_t *length) {
+  const char *begin, *end;
+  char        c;
+
+  while ((c = *p) && AK_ARRAY_SPACE_CHECK) {
+    p++;
+  }
+  begin = p;
+  end   = p;
+  while ((c = *p++) && c != '#' && !AK_ARRAY_NLINE_CHECK) {
+    if (!AK_ARRAY_SPACE_CHECK)
+      end = p;
+  }
+  *length = (size_t)(end - begin);
+  return begin;
+}
+
 AK_INLINE
 char*
 wobj_skip_inline_space(char * __restrict p);
@@ -561,7 +579,7 @@ wobj_prepare_prim_kind(WOState             * __restrict wst,
   WOPrim *it;
 
   if (prim->kind == 0) {
-    for (it = wst->obj ? wst->obj->prim : NULL; it; it = it->next) {
+    for (it = wst->obj ? wst->obj->prim : NULL; it && it->groups == prim->groups; it = it->next) {
       if (it == prim
           || it->kind != kind
           || it->maxVC == 0
@@ -580,7 +598,7 @@ wobj_prepare_prim_kind(WOState             * __restrict wst,
   if (prim->kind == kind)
     return prim;
 
-  for (it = wst->obj ? wst->obj->prim : NULL; it; it = it->next) {
+  for (it = wst->obj ? wst->obj->prim : NULL; it && it->groups == prim->groups; it = it->next) {
     if (it->kind != kind || it->maxVC == 0 || it->smooth != prim->smooth)
       continue;
     if (it->mtlname == prim->mtlname
@@ -896,7 +914,7 @@ wobj_obj(AkDoc     ** __restrict dest,
                                  NULL);
 
   /* default group */
-  wobj_switchObject(wst);
+  wobj_switchObject(wst, NULL, 0);
 
   prim = wst->obj->prim;
   
@@ -905,7 +923,8 @@ wobj_obj(AkDoc     ** __restrict dest,
     /* skip spaces */
     SKIP_SPACES
 
-    if (p[1] == ' ' || p[1] == '\t') {
+    if (p[1] == ' ' || p[1] == '\t'
+        || (c == 'g' && (p[1] == '\0' || p[1] == '\n' || p[1] == '\r'))) {
       switch (c) {
         case '#': {
           /* ignore comments */
@@ -1245,7 +1264,11 @@ wobj_obj(AkDoc     ** __restrict dest,
           break;
         }
         case 'o': {
-          wobj_switchObject(wst);
+          const char *name;
+          size_t      length;
+
+          name = wobj_name_span(p + 1, &length);
+          wobj_switchObject(wst, name, length);
           prim = wst->obj->prim;
           break;
         }
@@ -1267,8 +1290,14 @@ wobj_obj(AkDoc     ** __restrict dest,
           }
           break;
         }
-        case 'g':
+        case 'g': {
+          const char *names;
+          size_t      length;
+
+          names = wobj_name_span(p + 1, &length);
+          prim  = wobj_switchGroups(wst, names, length);
           break;
+        }
         default:
           break;
       }

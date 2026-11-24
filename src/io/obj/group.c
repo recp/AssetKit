@@ -37,6 +37,29 @@ static
 void
 wobj_addPointFallback(WOState * __restrict wst, WOObject * __restrict obj);
 
+static void
+wobj_prim_groups(WOState          * __restrict wst,
+                 AkMeshPrimitive  * __restrict prim,
+                 WOGroup          * __restrict groups) {
+  AkTree *root, *value;
+
+  if (!groups)
+    return;
+  if (!(root = groups->extra)) {
+    root          = ak_heap_calloc(wst->heap, wst->doc, sizeof(*root));
+    value         = ak_heap_calloc(wst->heap, root, sizeof(*value));
+    root->name    = "extra";
+    value->name   = WOBJ_GROUPS_EXTRA;
+    value->val    = ak_heap_strndup(wst->heap, value, groups->names, groups->length);
+    value->parent = root;
+    root->chld    = value;
+    root->chldc   = 1;
+    groups->extra = root;
+  }
+  prim->extra = root;
+  ak_extra_set(prim, root);
+}
+
 static
 void
 wobj_finishPrim(WOState  * __restrict wst,
@@ -100,6 +123,8 @@ wobj_finishPrim(WOState  * __restrict wst,
   mesh->primitiveCount++;
   if (wp->smooth)
     prim->flags |= AK_MESH_PRIMITIVE_FLAG_SMOOTH_SHADING;
+
+  wobj_prim_groups(wst, prim, wp->groups);
   
   if (wst->mtlib && wp->mtlname)
     prim->material = rb_find(wst->mtlib->materials, (void *)wp->mtlname);
@@ -167,6 +192,7 @@ wobj_switchPrim(WOState * __restrict wst, const char * __restrict mtlname) {
   if ((wp = wst->obj->prim) && wp->dc_face->itemcount == 0) {
     wp->mtlname = mtlname;
     wp->smooth  = wst->smooth;
+    wp->groups  = wst->groups;
     return wst->obj->prim;
   }
 
@@ -181,6 +207,7 @@ wobj_switchPrim(WOState * __restrict wst, const char * __restrict mtlname) {
                                NULL);
   wp->mtlname    = mtlname;
   wp->smooth     = wst->smooth;
+  wp->groups     = wst->groups;
   wp->next       = wst->obj->prim;
   wst->obj->prim = wp;
 
@@ -194,6 +221,7 @@ wobj_finishObjectScratch(WOState            * __restrict wst,
                          WObjCompactScratch * __restrict compactScratch) {
   WOPrim             *wp, *next;
   AkGeometry         *geom;
+  AkInstanceGeometry *inst;
   
   if (!obj->geom)
     return;
@@ -208,7 +236,8 @@ wobj_finishObjectScratch(WOState            * __restrict wst,
   AK_LIB_PREPEND(*wst->lib_geom, geom, next);
   
   /* make instance geeometry and attach to the root node  */
-  (void)ak_nodeAttachGeometry(wst->node, geom);
+  if ((inst = ak_nodeAttachGeometry(wst->node, geom)))
+    inst->base.name = geom->name;
 
   /* mesh primitives */
   wp = obj->prim;
@@ -246,6 +275,7 @@ wobj_addPointFallback(WOState * __restrict wst, WOObject * __restrict obj) {
   prim->mesh        = mesh;
   prim->indexStride = 1;
   prim->nPolygons   = wst->ac_pos->count;
+  wobj_prim_groups(wst, prim, obj->prim->groups);
   prim->pos         = wobj_input(wst,
                                  prim,
                                  wst->ac_pos,
@@ -291,28 +321,55 @@ wobj_finishObjects(WOState * __restrict wst) {
 
 AK_HIDE
 void
-wobj_switchObject(WOState * __restrict wst) {
+wobj_switchObject(WOState    * __restrict wst,
+                  const char * __restrict name,
+                  size_t                   length) {
   WOObject   *obj;
   AkGeometry *geom;
+  AkMesh     *mesh;
 
   wst->smooth = false;
-  
-  if (wst->obj && wst->obj->prim && wst->obj->prim->dc_face->itemcount == 0) {
-    wst->obj->prim->mtlname = wst->mtlname;
-    wst->obj->prim->smooth = false;
-    return;
+  obj = wst->obj;
+  if (obj && obj->prim && !obj->prim->next && obj->prim->dc_face->itemcount == 0) {
+    geom = obj->geom;
+    mesh = ak_objGet(geom->gdata);
+    if (geom->name)
+      ak_free((void *)geom->name);
+  } else {
+    obj       = ak_heap_calloc(wst->heap, wst->tmp, sizeof(*obj));
+    obj->next = wst->obj;
+    wst->obj  = obj;
+    mesh      = ak_allocMeshEx(wst->heap, wst->doc, &geom, true);
+    obj->geom = geom;
   }
-
-  obj       = ak_heap_calloc(wst->heap, wst->tmp, sizeof(*obj));
-  obj->next = wst->obj;
-  wst->obj  = obj;
-  
-  ak_allocMeshEx(wst->heap, wst->doc, &geom, true);
-
-  /* set current geometry */
-  obj->geom = geom;
+  geom->name = length ? ak_heap_strndup(wst->heap, geom, name, length) : NULL;
+  mesh->name = geom->name;
 
   wobj_switchPrim(wst, wst->mtlname);
+}
+
+AK_HIDE
+WOPrim*
+wobj_switchGroups(WOState    * __restrict wst,
+                  const char * __restrict names,
+                  size_t                   length) {
+  WOGroup *groups;
+
+  if (length == sizeof("default") - 1 && memcmp(names, "default", length) == 0)
+    length = 0;
+  groups = wst->groups;
+  if ((!length && !groups)
+      || (groups && length == groups->length && memcmp(groups->names, names, length) == 0))
+    return wst->obj->prim;
+
+  groups = NULL;
+  if (length) {
+    groups         = ak_heap_calloc(wst->heap, wst->tmp, sizeof(*groups));
+    groups->names  = names;
+    groups->length = length;
+  }
+  wst->groups = groups;
+  return wobj_switchPrim(wst, wst->mtlname);
 }
 
 #undef WOBJ_PRIM_DATA_NODE_ITEMS

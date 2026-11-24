@@ -24,5 +24,9 @@
   - [ ] illum: Others
 - [x] Convert Multi Indices to Single Index Buffer
 - [x] Group/Separate mesh primitives by usemtl
+- [x] Preserve OBJ object names and group membership on import and export.
+  Explicit group names are available as the whitespace-separated `obj_groups`
+  value under `ak_extra(primitive)`. Runs share group metadata across material
+  and topology boundaries. The default group needs no metadata entry.
 - [ ] ...
 

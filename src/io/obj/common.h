@@ -28,6 +28,7 @@
 #include <stdlib.h>
 
 #define WOBJ_DATA_NODE_ITEMS 4096
+#define WOBJ_GROUPS_EXTRA "obj_groups"
 
 typedef struct WOMtl {
   char *name;
@@ -88,9 +89,16 @@ typedef struct WOMtlLib {
   RBTree *materials;
 } WOMtlLib;
 
+typedef struct WOGroup {
+  const char *names;
+  AkTree     *extra;
+  size_t      length;
+} WOGroup;
+
 typedef struct WOPrim {
   struct WOPrim *next;
   const char    *mtlname;
+  WOGroup       *groups;
   AkDataContext *dc_face;
   AkDataContext *dc_vcount;
   uint32_t       defaultTexIndex;
@@ -125,6 +133,7 @@ typedef struct WOState {
   AkAccessor    *ac_pos, *ac_tex, *ac_nor, *ac_col;
   WOObject      *obj;
   const char    *mtlname;
+  WOGroup       *groups;
   AkComponentSize posCompSize;
   AkComponentSize texCompSize;
   bool            smooth;

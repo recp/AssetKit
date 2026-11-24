@@ -17,6 +17,7 @@
 #include "mesh.h"
 #include "material.h"
 #include "writer.h"
+#include "../common.h"
 #include "../../common/primitive.h"
 #include "../../../color.h"
 
@@ -1206,6 +1207,29 @@ wobj_write_object_name(WOBJExpState      * __restrict st,
   st->objectCount++;
 }
 
+static void
+wobj_write_groups(WOBJExpState * __restrict st, const AkMeshPrimitive * __restrict prim) {
+  const AkTree *entry;
+  const char   *groups;
+
+  groups = NULL;
+  if (prim->extra) {
+    for (entry = prim->extra->chld; entry; entry = entry->next) {
+      if (entry->name && strcmp(entry->name, WOBJ_GROUPS_EXTRA) == 0 && entry->val && *entry->val) {
+        groups = entry->val;
+        break;
+      }
+    }
+  }
+  if (groups == st->groups || (groups && st->groups && strcmp(groups, st->groups) == 0))
+    return;
+
+  st->groups = groups;
+  WOBJ_W_LIT(&st->w, "g ");
+  wobj_w_name(&st->w, groups ? groups : "default");
+  wobj_w_ch(&st->w, '\n');
+}
+
 AK_HIDE
 bool
 wobj_write_mesh_instance(WOBJExpState      * __restrict st,
@@ -1225,6 +1249,7 @@ wobj_write_mesh_instance(WOBJExpState      * __restrict st,
 
   wobj_write_object_name(st, node, inst, geom, mesh);
   for (prim = mesh->primitive; prim; prim = prim->next) {
+    wobj_write_groups(st, prim);
     if (!wobj_write_primitive(st, prim, inst, world))
       return false;
   }

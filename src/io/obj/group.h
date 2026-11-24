@@ -33,6 +33,14 @@ wobj_finishObjects(WOState * __restrict wst);
 
 AK_HIDE
 void
-wobj_switchObject(WOState * __restrict wst);
+wobj_switchObject(WOState    * __restrict wst,
+                  const char * __restrict name,
+                  size_t                   length);
+
+AK_HIDE
+WOPrim*
+wobj_switchGroups(WOState    * __restrict wst,
+                  const char * __restrict names,
+                  size_t                   length);
 
 #endif /* wobj_group_h */
