@@ -59,7 +59,8 @@ struct AkZipDecompressor {
 };
 
 struct AkZipArchive {
-  void                         *fileData;
+  const void                   *fileData;
+  void                         *ownedData;
   size_t                        fileSize;
   AkZipCentralEntry            *entries;
   uint16_t                      entryCount;
@@ -281,19 +282,58 @@ ak_zip_extract_entry(const unsigned char     * __restrict zipData,
   return AK_OK;
 }
 
+static
+AkResult
+ak_zip_read_directory(AkZipArchive * __restrict archive) {
+  const unsigned char *data, *eocd;
+  size_t               cursor, end, i;
+  uint32_t             centralOffset, centralSize;
+  uint16_t             entryCount;
+
+  data = archive->fileData;
+  eocd = ak_zip_find_eocd(data, archive->fileSize);
+  if (!eocd)
+    return AK_EBADF;
+
+  entryCount    = io_load_u16le(eocd + 10);
+  centralSize   = io_load_u32le(eocd + 12);
+  centralOffset = io_load_u32le(eocd + 16);
+  end           = (size_t)(eocd - data);
+
+  if (io_load_u16le(eocd + 4) || io_load_u16le(eocd + 6)
+      || io_load_u16le(eocd + 8) != entryCount
+      || (size_t)centralOffset > end
+      || (size_t)centralSize > end - (size_t)centralOffset
+      || entryCount > centralSize / 46u)
+    return AK_EBADF;
+
+  if (entryCount) {
+    archive->entries = calloc(entryCount, sizeof(*archive->entries));
+    if (!archive->entries)
+      return AK_ERR;
+  }
+
+  cursor = centralOffset;
+  end    = cursor + centralSize;
+  for (i = 0; i < entryCount; i++) {
+    if (!ak_zip_read_central_entry(data, end, &cursor, &archive->entries[i]))
+      return AK_EBADF;
+  }
+
+  archive->decompressor = ak_zip_decompressor_new();
+  if (!archive->decompressor)
+    return AK_ERR;
+
+  archive->entryCount = entryCount;
+  return AK_OK;
+}
+
 AK_HIDE
 AkResult
-ak_zip_open(const char      * __restrict zipPath,
-            AkZipArchive   ** __restrict archive) {
-  AkZipArchive       *zip;
-  const unsigned char *data;
-  const unsigned char *eocd;
-  uint16_t             entryCount;
-  uint32_t             centralOffset;
-  uint32_t             centralSize;
-  size_t               cursor;
-  size_t               i;
-  AkResult             result;
+ak_zip_open(const char     * __restrict zipPath,
+            AkZipArchive  ** __restrict archive) {
+  AkZipArchive *zip;
+  AkResult      result;
 
   if (!zipPath || !archive)
     return AK_ERR;
@@ -303,69 +343,58 @@ ak_zip_open(const char      * __restrict zipPath,
   if (!zip)
     return AK_ERR;
 
-  result = ak_readfile(zipPath, NULL, &zip->fileData, &zip->fileSize);
-  if (result != AK_OK)
-    goto fail;
-
-  data = zip->fileData;
-  eocd = ak_zip_find_eocd(data, zip->fileSize);
-  if (!eocd) {
-    result = AK_EBADF;
-    goto fail;
+  result = ak_readfile(zipPath, NULL, &zip->ownedData, &zip->fileSize);
+  if (result == AK_OK) {
+    zip->fileData = zip->ownedData;
+    result = ak_zip_read_directory(zip);
+  }
+  if (result != AK_OK) {
+    ak_zip_close(zip);
+    return result;
   }
 
-  entryCount    = io_load_u16le(eocd + 10);
-  centralSize   = io_load_u32le(eocd + 12);
-  centralOffset = io_load_u32le(eocd + 16);
-
-  if ((size_t)centralOffset > zip->fileSize
-      || (size_t)centralSize > zip->fileSize - (size_t)centralOffset) {
-    result = AK_EBADF;
-    goto fail;
-  }
-
-  if (entryCount > 0u) {
-    zip->entries = calloc(entryCount, sizeof(*zip->entries));
-    if (!zip->entries) {
-      result = AK_ERR;
-      goto fail;
-    }
-  }
-
-  cursor = centralOffset;
-  for (i = 0; i < entryCount; i++) {
-    if (!ak_zip_read_central_entry(data, zip->fileSize, &cursor, &zip->entries[i])) {
-      result = AK_EBADF;
-      goto fail;
-    }
-  }
-
-  zip->decompressor = ak_zip_decompressor_new();
-  if (!zip->decompressor) {
-    result = AK_ERR;
-    goto fail;
-  }
-
-  zip->entryCount = entryCount;
-  *archive        = zip;
+  *archive = zip;
   return AK_OK;
-
-fail:
-  ak_zip_close(zip);
-  return result;
 }
 
-AK_HIDE
+AK_EXPORT
+AkResult
+ak_zip_open_memory(const void    * __restrict bytes,
+                   size_t                      size,
+                   AkZipArchive ** __restrict archive) {
+  AkZipArchive *zip;
+  AkResult      result;
+
+  if (!bytes || !archive)
+    return AK_ERR;
+
+  *archive = NULL;
+  zip = calloc(1u, sizeof(*zip));
+  if (!zip)
+    return AK_ERR;
+
+  zip->fileData = bytes;
+  zip->fileSize = size;
+  result        = ak_zip_read_directory(zip);
+  if (result != AK_OK) {
+    ak_zip_close(zip);
+    return result;
+  }
+
+  *archive = zip;
+  return AK_OK;
+}
+
+AK_EXPORT
 void
 ak_zip_close(AkZipArchive * __restrict archive) {
   if (!archive)
     return;
 
-  if (archive->decompressor)
-    ak_zip_decompressor_free(archive->decompressor);
+  ak_zip_decompressor_free(archive->decompressor);
   free(archive->entries);
-  if (archive->fileData)
-    ak_releasefile(archive->fileData, archive->fileSize);
+  if (archive->ownedData)
+    ak_releasefile(archive->ownedData, archive->fileSize);
   free(archive);
 }
 
@@ -416,6 +445,37 @@ ak_zip_archive_find_entry(AkZipArchive * __restrict archive,
   }
 
   return NULL;
+}
+
+AK_EXPORT
+AkResult
+ak_zip_read_entry(AkZipArchive * __restrict archive,
+                  const char   * __restrict name,
+                  size_t                    limit,
+                  void        ** __restrict bytes,
+                  size_t       * __restrict size) {
+  const AkZipCentralEntry *entry;
+
+  if (!archive || !name || !bytes || !size)
+    return AK_ERR;
+
+  *bytes = NULL;
+  *size  = 0u;
+  entry  = ak_zip_archive_find_entry(archive, name);
+  if (!entry || entry->flags & 0x41u)
+    return AK_EBADF;
+  if (entry->uncompressedSize > limit || (size_t)entry->uncompressedSize == SIZE_MAX)
+    return AK_ERR;
+
+  return ak_zip_extract_entry(archive->fileData,
+                              archive->fileSize,
+                              entry,
+                              archive->decompressor,
+                              NULL,
+                              NULL,
+                              NULL,
+                              bytes,
+                              size);
 }
 
 AK_HIDE

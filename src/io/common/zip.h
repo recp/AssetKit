@@ -19,10 +19,11 @@
 
 #include "../../common.h"
 
+#include <ak/archive.h>
+
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct AkZipArchive AkZipArchive;
 typedef struct AkZipDecompressor AkZipDecompressor;
 
 typedef struct AkZipWriteEntry {
@@ -52,10 +53,6 @@ AK_HIDE
 AkResult
 ak_zip_open(const char      * __restrict zipPath,
             AkZipArchive   ** __restrict archive);
-
-AK_HIDE
-void
-ak_zip_close(AkZipArchive * __restrict archive);
 
 AK_HIDE
 AkZipDecompressor*
