@@ -368,21 +368,17 @@ xml_strdup(const xml_t * __restrict xobj,
 
   if ((len = xmls_sumlen(xobj)) < 1)
     return NULL;
+  if (xobj->type == XML_STRING)
+    return ak_heap_strndup(heap, parent, xobj->val, len);
 
   s = p = ak_heap_alloc(heap, parent, len);
-  if (xobj->type!= XML_STRING) {
-    v = xmls(xobj); /* because len > 0 */
-    
-    do {
-      memcpy(p, v->val, v->valsize);
-      p += v->valsize;
-    } while ((v = xmls_next(v)));
-  } else {
-    memcpy(p, xobj->val, xobj->valsize);
-  }
+  v = xmls(xobj);
+  do {
+    memcpy(p, v->val, v->valsize);
+    p += v->valsize;
+  } while ((v = xmls_next(v)));
 
-  s[len - 1] = '\0';
-  
+  *p = '\0';
   return s;
 }
 
