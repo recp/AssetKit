@@ -48,7 +48,7 @@ dae_curve(DAEState * __restrict dst,
         } else if (DAE_XML_TAG_EQ(xline, direction) && (sval = xmls(xline))) {
           xml_strtof_fast(sval, line->direction, 3);
         } else if (DAE_XML_TAG_EQ(xline, extra)) {
-          line->extra = tree_fromxml(heap, obj, xml);
+          line->extra = tree_fromxml(heap, obj, xline);
         }
         
         xline = xline->next;
@@ -65,9 +65,9 @@ dae_curve(DAEState * __restrict dst,
       
       while (xcirc) {
         if (DAE_XML_TAG_EQ(xcirc, radius) && xcirc->val) {
-          circ->radius = xml_float(xcirc->val, 0.0f);
+          circ->radius = xml_float(xcirc, 0.0f);
         } else if (DAE_XML_TAG_EQ(xcirc, extra)) {
-          circ->extra = tree_fromxml(heap, obj, xml);
+          circ->extra = tree_fromxml(heap, obj, xcirc);
         }
         xcirc = xcirc->next;
       }
@@ -85,7 +85,7 @@ dae_curve(DAEState * __restrict dst,
         if (DAE_XML_TAG_EQ(xell, radius) && (sval = xmls(xell))) {
           xml_strtof_fast(sval, (AkFloat *)&ell->radius, 2);
         } else if (DAE_XML_TAG_EQ(xell, extra)) {
-          ell->extra = tree_fromxml(heap, obj, xml);
+          ell->extra = tree_fromxml(heap, obj, xell);
         }
         xell = xell->next;
       }
@@ -101,9 +101,9 @@ dae_curve(DAEState * __restrict dst,
 
       while (xpar) {
         if (DAE_XML_TAG_EQ(xpar, focal) && xpar->val) {
-          par->focal = xml_float(xpar->val, 0.0f);
+          par->focal = xml_float(xpar, 0.0f);
         } else if (DAE_XML_TAG_EQ(xpar, extra)) {
-          par->extra = tree_fromxml(heap, obj, xml);
+          par->extra = tree_fromxml(heap, obj, xpar);
         }
         xpar = xpar->next;
       }
@@ -125,7 +125,7 @@ dae_curve(DAEState * __restrict dst,
         if (DAE_XML_TAG_EQ(xhpar, radius) && (sval = xmls(xhpar))) {
           xml_strtof_fast(sval, (AkFloat *)&hpar->radius, 2);
         } else if (DAE_XML_TAG_EQ(xhpar, extra)) {
-          hpar->extra = tree_fromxml(heap, obj, xml);
+          hpar->extra = tree_fromxml(heap, obj, xhpar);
         }
         xhpar = xhpar->next;
       }
