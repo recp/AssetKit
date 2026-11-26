@@ -19,6 +19,21 @@
 
 #include "../common.h"
 
+typedef struct DAEBRepFaceMaterials {
+  const AkUIntArray *counts;
+  const AkUIntArray *indices;
+  const AkAccessor  *accessor;
+  size_t             width, offset, stride, face, index;
+} DAEBRepFaceMaterials;
+
+AK_HIDE
+bool
+dae_brep_face_materials(const AkFaces *faces, DAEBRepFaceMaterials *cursor);
+
+AK_HIDE
+const char*
+dae_brep_face_material_next(DAEBRepFaceMaterials *cursor);
+
 AK_HIDE AkEdges*
 dae_edges(DAEState * __restrict dst,
           xml_t    * __restrict xml,

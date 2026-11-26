@@ -28,6 +28,7 @@
 #include "fixup/angle.h"
 #include "fixup/tex.h"
 #include "fixup/ctlr.h"
+#include "brep/topology.h"
 #include "fixup/channel.h"
 #include "bugfix/ohana.h"
 #include "bugfix/scenekit.h"
@@ -241,11 +242,11 @@ dae_postscript(DAEState * __restrict dst) {
 
   dae_retain_refs(dst);
   dae_fixupAnimationClips(dst);
-  dae_apply_bind_materials(dst);
   dae_bind_active_scene(dst);
   rb_walk(dst->inputmap, dae_input_walk);
   dae_fixAngles(dst);
   dae_fixup_accessors(dst);
+  dae_apply_bind_materials(dst);
   dae_pre_mesh(dst);
   dae_normalize_srgb_colors(dst);
   dae_bugfix_scenekit_backfaces(dst);
@@ -325,6 +326,71 @@ dae_postscript(DAEState * __restrict dst) {
     dst->doc->inf->base.coordSys = targetCoordSys;
 }
 
+static
+void
+dae_apply_brep_materials(AkInstanceGeometry * __restrict instance,
+                         AkBindMaterial     * __restrict bindMaterial) {
+  DAEBRepFaceMaterials cursor;
+  AkMaterialBinding  **tail, *binding;
+  AkInstanceMaterial  *material, *previous;
+  const AkGeometry    *geometry;
+  const AkBoundryRep  *brep;
+  const char          *symbol;
+  RBTree              *symbols;
+  AkHeap              *heap;
+  uint32_t             face;
+
+  if (!instance || !bindMaterial)
+    return;
+  geometry = ak_instanceObject(&instance->base);
+  if (!geometry || !geometry->gdata || geometry->gdata->type != AK_GEOMETRY_BREP)
+    return;
+
+  brep = ak_objGet(geometry->gdata);
+  if (!brep || !dae_brep_face_materials(brep->faces, &cursor))
+    return;
+
+  symbols = rb_newtree_str();
+  if (!symbols)
+    return;
+  for (material = bindMaterial->instanceMaterials;
+       material;
+       material = (AkInstanceMaterial *)material->base.next) {
+    if (material->symbol)
+      rb_insert(symbols, (void *)material->symbol,
+                rb_find(symbols, (void *)material->symbol) ? bindMaterial : (void *)material);
+  }
+
+  heap = ak_heap_getheap(instance);
+  tail = &instance->objectBindings;
+  while (*tail)
+    tail = &(*tail)->next;
+
+  previous = NULL;
+  binding  = NULL;
+  for (face = 0; (size_t)face < cursor.counts->count; face++) {
+    symbol   = dae_brep_face_material_next(&cursor);
+    material = symbol ? rb_find(symbols, (void *)symbol) : NULL;
+    if ((void *)material == bindMaterial)
+      material = NULL;
+    if (material && binding && material == previous) {
+      binding->count++;
+      continue;
+    }
+
+    previous = material;
+    binding  = material ? ak__materialMakeInstanceBinding(heap, instance, material, NULL) : NULL;
+    if (binding) {
+      binding->scope = AK_MATERIAL_BIND_FACE;
+      binding->first = face;
+      binding->count = 1u;
+      *tail          = binding;
+      tail           = &binding->next;
+    }
+  }
+  rb_destroy(symbols);
+}
+
 static void
 dae_apply_bind_materials(DAEState * __restrict dst) {
   AkDAEBindMaterialUse *use;
@@ -335,8 +401,10 @@ dae_apply_bind_materials(DAEState * __restrict dst) {
 
   for (item = dst->bindMaterials; item; item = item->next) {
     use = item->data;
-    if (use)
+    if (use) {
       ak__instanceGeometryApplyBindMaterial(use->instance, use->bindMaterial);
+      dae_apply_brep_materials(use->instance, use->bindMaterial);
+    }
   }
 }
 
@@ -714,7 +782,7 @@ dae_input_walk(RBTree *tree, RBNode *rbnode) {
   }
 
   url = rbnode->val;
-  if (!(src = ak_getObjectByUrl(url)))
+  if (!(src = ak_getObjectByUrl(url)) || ak_typeid(src) != DAE_TYPE_SOURCE)
     return;
 
   acc           = src->accessor;

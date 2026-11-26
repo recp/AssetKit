@@ -212,7 +212,7 @@ dae_brep_input_needs_source(AkInput * __restrict input) {
   if (!sem)
     return false;
 
-  return dae_brep_object_semantic(sem) == DAE_EXP_BREP_OBJECT_NONE;
+  return input->accessor || dae_brep_object_semantic(sem) == DAE_EXP_BREP_OBJECT_NONE;
 }
 
 static
@@ -577,8 +577,10 @@ dae_write_brep_accessor_source(DAEExpState  * __restrict st,
                                uint32_t                  geomIdx,
                                DAEExpName                owner,
                                uint32_t                  inputIdx,
-                               const char   * __restrict semantic) {
+                               const char   * __restrict semantic,
+                               const char   * __restrict sidOwner) {
   DAEExpWriter *w;
+  size_t        sidOwnerLen;
   uint32_t      count;
   uint32_t      row;
   uint32_t      col;
@@ -586,8 +588,9 @@ dae_write_brep_accessor_source(DAEExpState  * __restrict st,
   if (!dae_brep_accessor_supported(acc))
     return false;
 
-  count = dae_accessor_effective_count(acc);
-  w = &st->w;
+  count       = dae_accessor_effective_count(acc);
+  sidOwnerLen = sidOwner ? strlen(sidOwner) : 0u;
+  w           = &st->w;
   dae_w_lit(w, "<source id=\"");
   dae_w_brep_source_id(w, geomIdx, owner, inputIdx);
   dae_w_lit(w, "\"><");
@@ -603,11 +606,23 @@ dae_write_brep_accessor_source(DAEExpState  * __restrict st,
 
     ptr = dae_accessor_row(acc, row);
     for (col = 0; col < acc->componentCount; col++) {
+      const unsigned char *value;
+      const char          *ref;
+
       if (row > 0 || col > 0)
         dae_w_ch(w, ' ');
-      dae_w_brep_scalar(w,
-                        ptr + (size_t)col * acc->bytesPerComponent,
-                        acc->componentType);
+      value = ptr + (size_t)col * acc->bytesPerComponent;
+      if (sidOwnerLen && acc->componentType == AKT_SIDREF) {
+        if (acc->bytesPerComponent != sizeof(ref))
+          return false;
+        memcpy(&ref, value, sizeof(ref));
+        if (ref && strncmp(ref, sidOwner, sidOwnerLen) == 0 && ref[sidOwnerLen] == '/') {
+          dae_w_geom_id(w, geomIdx);
+          dae_w_xml(w, ref + sidOwnerLen, false);
+          continue;
+        }
+      }
+      dae_w_brep_scalar(w, value, acc->componentType);
     }
   }
 
@@ -652,7 +667,8 @@ dae_write_control_vertex_sources(DAEExpState * __restrict st,
                                         geomIdx,
                                         owner,
                                         inputIdx,
-                                        dae_semantic_name(input)))
+                                        dae_semantic_name(input),
+                                        NULL))
       return false;
   }
 
@@ -756,8 +772,11 @@ dae_write_brep_sidref_source(DAEExpState  * __restrict st,
                              DAEExpName                sourceName,
                              DAEExpName                itemName,
                              DAEExpName                paramName,
-                             uint32_t                  count) {
+                             uint32_t                  count,
+                             const AkCurve            *curve,
+                             const AkSurface          *surface) {
   DAEExpWriter *w;
+  const char   *sid;
   uint32_t      i;
 
   if (count == 0)
@@ -776,7 +795,15 @@ dae_write_brep_sidref_source(DAEExpState  * __restrict st,
       dae_w_ch(w, ' ');
     dae_w_geom_id(w, geomIdx);
     dae_w_ch(w, '/');
-    dae_w_brep_indexed_id(w, geomIdx, itemName, i);
+    sid = curve ? ak_sid_get((void *)curve) : surface ? ak_sid_get((void *)surface) : NULL;
+    if (sid)
+      dae_w_xml(w, sid, false);
+    else
+      dae_w_brep_indexed_id(w, geomIdx, itemName, i);
+    if (curve)
+      curve = curve->next;
+    if (surface)
+      surface = surface->next;
   }
   dae_w_lit(w, "</SIDREF_array><technique_common><accessor source=\"#");
   dae_w_brep_id(w, geomIdx, sourceName);
@@ -837,11 +864,16 @@ dae_write_brep_curve(DAEExpState  * __restrict st,
                      uint32_t                  idx) {
   DAEExpWriter *w;
   AkObject     *obj;
+  const char   *sid;
 
   w   = &st->w;
   obj = curve->curve;
+  sid = ak_sid_get(curve);
   dae_w_lit(w, "<curve sid=\"");
-  dae_w_brep_indexed_id(w, geomIdx, itemName, idx);
+  if (sid)
+    dae_w_xml(w, sid, true);
+  else
+    dae_w_brep_indexed_id(w, geomIdx, itemName, idx);
   if (!obj) {
     dae_w_lit(w, "\"/>");
     return w->result == AK_OK;
@@ -974,11 +1006,16 @@ dae_write_brep_surface(DAEExpState  * __restrict st,
                        uint32_t                  idx) {
   DAEExpWriter *w;
   AkObject     *obj;
+  const char   *sid;
 
   w   = &st->w;
   obj = surface->surface;
+  sid = ak_sid_get(surface);
   dae_w_lit(w, "<surface sid=\"");
-  dae_w_brep_indexed_id(w, geomIdx, DAE_EXP_NAME(surface), idx);
+  if (sid)
+    dae_w_xml(w, sid, true);
+  else
+    dae_w_brep_indexed_id(w, geomIdx, DAE_EXP_NAME(surface), idx);
   if (surface->name) {
     dae_w_lit(w, "\" name=\"");
     dae_w_xml(w, surface->name, true);
@@ -1132,22 +1169,23 @@ bool
 dae_write_brep_vertex_source(DAEExpState * __restrict st,
                              AkVertices  * __restrict vertices,
                              uint32_t                 geomIdx) {
-  bool hasInput;
+  return !vertices || !vertices->input || !vertices->input->accessor
+         || dae_write_brep_accessor_source(st,
+                                            vertices->input->accessor,
+                                            geomIdx,
+                                            DAE_EXP_NAME_LIT("positions"),
+                                            0,
+                                            _s_dae_POSITION,
+                                            NULL);
+}
 
-  if (!vertices)
-    return true;
-
-  hasInput = vertices->input && vertices->input->accessor;
-  if (!hasInput)
-    return true;
-
-  if (!dae_write_brep_accessor_source(st,
-                                      vertices->input->accessor,
-                                      geomIdx,
-                                      DAE_EXP_NAME_LIT("positions"),
-                                      0,
-                                      _s_dae_POSITION))
-    return false;
+static
+void
+dae_write_brep_vertices(DAEExpState * __restrict st,
+                        AkVertices  * __restrict vertices,
+                        uint32_t                 geomIdx) {
+  if (!vertices || !vertices->input || !vertices->input->accessor)
+    return;
 
   dae_w_lit(&st->w, "<vertices id=\"");
   dae_w_brep_id(&st->w, geomIdx, DAE_EXP_NAME(vertices));
@@ -1159,8 +1197,6 @@ dae_write_brep_vertex_source(DAEExpState * __restrict st,
   dae_w_lit(&st->w, "\"/>");
   dae_write_extra(&st->w, vertices->extra);
   dae_w_lit(&st->w, "</vertices>");
-
-  return st->w.result == AK_OK;
 }
 
 static
@@ -1203,7 +1239,8 @@ bool
 dae_write_brep_input_sources(DAEExpState  * __restrict st,
                              AkInput      * __restrict input,
                              uint32_t                  geomIdx,
-                             DAEExpName                owner) {
+                             DAEExpName                owner,
+                             const char   * __restrict sidOwner) {
   uint32_t idx;
 
   idx = 0;
@@ -1219,10 +1256,37 @@ dae_write_brep_input_sources(DAEExpState  * __restrict st,
                                         geomIdx,
                                         owner,
                                         idx,
-                                        semantic))
+                                        semantic,
+                                        sidOwner))
       return false;
   }
 
+  return true;
+}
+
+static
+bool
+dae_write_brep_topology_sources(DAEExpState  * __restrict st,
+                                AkBoundryRep * __restrict brep,
+                                uint32_t                  geomIdx,
+                                const char   * __restrict sidOwner) {
+  struct {
+    AkInput   *input;
+    DAEExpName suffix;
+  } sources[] = {
+    {brep->edges   ? brep->edges->input   : NULL, DAE_EXP_NAME(edges)},
+    {brep->wires   ? brep->wires->input   : NULL, DAE_EXP_NAME(wires)},
+    {brep->faces   ? brep->faces->input   : NULL, DAE_EXP_NAME(faces)},
+    {brep->pcurves ? brep->pcurves->input : NULL, DAE_EXP_NAME(pcurves)},
+    {brep->shells  ? brep->shells->input  : NULL, DAE_EXP_NAME(shells)},
+    {brep->solids  ? brep->solids->input  : NULL, DAE_EXP_NAME(solids)}
+  };
+  size_t i;
+
+  for (i = 0; i < sizeof(sources) / sizeof(*sources); i++) {
+    if (!dae_write_brep_input_sources(st, sources[i].input, geomIdx, sources[i].suffix, sidOwner))
+      return false;
+  }
   return true;
 }
 
@@ -1245,7 +1309,8 @@ dae_write_brep_inputs(DAEExpState  * __restrict st,
     dae_w_lit(&st->w, "<input semantic=\"");
     dae_w_xml(&st->w, semantic, true);
     dae_w_lit(&st->w, "\" source=\"#");
-    if (!dae_brep_input_object_source(&st->w, geomIdx, semantic))
+    if (dae_brep_input_needs_source(input)
+        || !dae_brep_input_object_source(&st->w, geomIdx, semantic))
       dae_w_brep_source_id(&st->w, geomIdx, owner, idx);
     dae_w_lit(&st->w, "\" offset=\"");
     dae_w_uint_fast(&st->w, input->indexOffset);
@@ -1288,9 +1353,6 @@ dae_write_brep_topology(DAEExpState  * __restrict st,
                         uint32_t                  count,
                         uint32_t                  geomIdx) {
   DAEExpWriter *w;
-
-  if (!dae_write_brep_input_sources(st, input, geomIdx, idSuffix))
-    return false;
 
   w = &st->w;
   dae_w_ch(w, '<');
@@ -1423,21 +1485,29 @@ dae_write_brep_geometry(DAEExpState * __restrict st,
                                DAE_EXP_NAME(curves),
                                DAE_EXP_NAME(curve),
                                DAE_EXP_NAME_LIT("CURVE"),
-                               nCurves);
+                               nCurves,
+                               brep->curves ? brep->curves->curve : NULL,
+                               NULL);
   dae_write_brep_sidref_source(st,
                                geomIdx,
                                DAE_EXP_NAME(surface_curves),
                                DAE_EXP_NAME_LIT("surface_curve"),
                                DAE_EXP_NAME_LIT("CURVE2D"),
-                               nSurfaceCurves);
+                               nSurfaceCurves,
+                               brep->surfaceCurves ? brep->surfaceCurves->curve : NULL,
+                               NULL);
   dae_write_brep_sidref_source(st,
                                geomIdx,
                                DAE_EXP_NAME(surfaces),
                                DAE_EXP_NAME(surface),
                                DAE_EXP_NAME_LIT("SURFACE"),
-                               nSurfaces);
-  if (!dae_write_brep_vertex_source(st, brep->vertices, geomIdx))
+                               nSurfaces,
+                               NULL,
+                               brep->surfaces ? brep->surfaces->surface : NULL);
+  if (!dae_write_brep_vertex_source(st, brep->vertices, geomIdx)
+      || !dae_write_brep_topology_sources(st, brep, geomIdx, ak_getId(geom)))
     return false;
+  dae_write_brep_vertices(st, brep->vertices, geomIdx);
 
   if (brep->edges
       && !dae_write_brep_topology(st,

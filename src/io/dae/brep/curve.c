@@ -30,6 +30,7 @@ dae_curve(DAEState * __restrict dst,
 
   heap  = dst->heap;
   curve = ak_heap_calloc(heap, memp, sizeof(*curve));
+  sid_set(xml, heap, curve);
 
   xml = xml->val;
   while (xml) {
@@ -157,17 +158,18 @@ dae_curves(DAEState * __restrict dst,
            void     * __restrict memp) {
   AkHeap   *heap;
   AkCurves *curves;
-  AkCurve  *curve;
+  AkCurve  *curve, **tail;
 
   heap   = dst->heap;
   curves = ak_heap_calloc(heap, memp, sizeof(*curves));
+  tail   = &curves->curve;
 
   xml = xml->val;
   while (xml) {
     if (DAE_XML_TAG_EQ(xml, curve)) {
       if ((curve = dae_curve(dst, xml, curves))) {
-        curve->next   = curves->curve;
-        curves->curve = curve;
+        *tail = curve;
+        tail  = &curve->next;
       }
     } else if (DAE_XML_TAG_EQ(xml, extra)) {
       curves->extra = tree_fromxml(heap, curves, xml);

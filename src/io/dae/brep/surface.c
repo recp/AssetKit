@@ -187,17 +187,18 @@ dae_surfaces(DAEState * __restrict dst,
              void     * __restrict memp) {
   AkHeap     *heap;
   AkSurfaces *surfaces;
-  AkSurface  *surface;
+  AkSurface  *surface, **tail;
 
   heap     = dst->heap;
   surfaces = ak_heap_calloc(heap, memp, sizeof(*surfaces));
+  tail     = &surfaces->surface;
 
   xml = xml->val;
   while (xml) {
     if (DAE_XML_TAG_EQ(xml, surface)) {
-      if ((surface = dae_surface(dst, xml, memp))) {
-        surface->next     = surfaces->surface;
-        surfaces->surface = surface;
+      if ((surface = dae_surface(dst, xml, surfaces))) {
+        *tail = surface;
+        tail  = &surface->next;
       }
     } else if (DAE_XML_TAG_EQ(xml, extra)) {
       surfaces->extra = tree_fromxml(heap, surfaces, xml);

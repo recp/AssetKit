@@ -1141,7 +1141,7 @@ ak__materialCopyInputBindings(AkHeap             * __restrict heap,
   return parent->inputBindings;
 }
 
-static
+AK_HIDE
 AkMaterialBinding*
 ak__materialMakeInstanceBinding(AkHeap             * __restrict heap,
                                 AkInstanceGeometry * __restrict instance,

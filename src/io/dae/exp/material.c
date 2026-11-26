@@ -16,6 +16,7 @@
 
 #include "material.h"
 #include "image.h"
+#include "../brep/topology.h"
 
 #include <math.h>
 #include <string.h>
@@ -92,8 +93,20 @@ dae_prepare_instance_materials(DAEExpState        * __restrict st,
                                AkInstanceGeometry * __restrict inst) {
   AkMesh          *mesh;
   AkMeshPrimitive *prim;
+  AkMaterialBinding *binding;
 
-  if (!geom || !geom->gdata || geom->gdata->type != AK_GEOMETRY_MESH)
+  if (!geom || !geom->gdata)
+    return true;
+
+  if (geom->gdata->type == AK_GEOMETRY_BREP) {
+    for (binding = inst ? inst->objectBindings : NULL; binding; binding = binding->next) {
+      if (binding->scope == AK_MATERIAL_BIND_FACE && binding->variantIndex == UINT32_MAX
+          && !dae_prepare_extra_material(st, binding->material))
+        return false;
+    }
+    return true;
+  }
+  if (geom->gdata->type != AK_GEOMETRY_MESH)
     return true;
 
   mesh = ak_objGet(geom->gdata);
@@ -1009,6 +1022,112 @@ dae_write_instance_texcoord_binding(DAEExpState        * __restrict st,
   return slotCount;
 }
 
+static
+bool
+dae_brep_binding_equal(const AkMaterialBinding *left,
+                        const AkMaterialBinding *right) {
+  const AkMaterialInputBinding *a, *b;
+
+  if (left->material != right->material)
+    return false;
+  a = left->inputBindings;
+  b = right->inputBindings;
+  while (a && b) {
+    if (a->inputSet != b->inputSet
+        || (a->semantic != b->semantic
+            && (!a->semantic || !b->semantic || strcmp(a->semantic, b->semantic) != 0))
+        || (a->inputSemantic != b->inputSemantic
+            && (!a->inputSemantic || !b->inputSemantic || strcmp(a->inputSemantic, b->inputSemantic) != 0)))
+      return false;
+    a = a->next;
+    b = b->next;
+  }
+  return !a && !b;
+}
+
+static
+bool
+dae_write_brep_materials(DAEExpState        * __restrict st,
+                          AkBoundryRep       * __restrict brep,
+                          AkInstanceGeometry * __restrict inst) {
+  DAEBRepFaceMaterials         cursor;
+  const AkMaterialInputBinding *input;
+  AkMaterialBinding            *binding, *existing;
+  DAEExpWriter                 *w;
+  RBTree                       *written;
+  const char                   *symbol, *check;
+  uint32_t                      index, i;
+  bool                          ok;
+
+  written = NULL;
+  w       = &st->w;
+  ok      = false;
+
+  for (binding = inst ? inst->objectBindings : NULL; binding; binding = binding->next) {
+    if (binding->scope != AK_MATERIAL_BIND_FACE)
+      continue;
+    if (!written) {
+      if (!brep || !dae_brep_face_materials(brep->faces, &cursor)
+          || !(written = rb_newtree_str()))
+        goto finish;
+      dae_w_lit(w, "<bind_material><technique_common>");
+    }
+    if (binding->variantIndex != UINT32_MAX || binding->propertySet || binding->primitive
+        || !binding->count || binding->first < cursor.face || binding->first >= cursor.counts->count
+        || binding->count > cursor.counts->count - binding->first || !binding->material)
+      goto finish;
+
+    do {
+      symbol = dae_brep_face_material_next(&cursor);
+    } while (cursor.face <= binding->first);
+    if (!symbol)
+      goto finish;
+    for (i = 1; i < binding->count; i++) {
+      check = dae_brep_face_material_next(&cursor);
+      if (!check || (check != symbol && strcmp(check, symbol) != 0))
+        goto finish;
+    }
+
+    existing = rb_find(written, (void *)symbol);
+    if (existing) {
+      if (!dae_brep_binding_equal(existing, binding))
+        goto finish;
+      continue;
+    }
+
+    index = dae_map_index(st->materials, binding->material);
+    if (index == UINT32_MAX)
+      goto finish;
+    rb_insert(written, (void *)symbol, binding);
+    dae_w_lit(w, "<instance_material symbol=\"");
+    dae_w_xml(w, symbol, true);
+    dae_w_lit(w, "\" target=\"#");
+    dae_w_id(w, DAE_EXP_NAME(material), index);
+    dae_w_lit(w, "\">");
+    for (input = binding->inputBindings; input; input = input->next) {
+      if (!input->semantic || !input->inputSemantic)
+        goto finish;
+      dae_w_lit(w, "<bind_vertex_input semantic=\"");
+      dae_w_xml(w, input->semantic, true);
+      dae_w_lit(w, "\" input_semantic=\"");
+      dae_w_xml(w, input->inputSemantic, true);
+      dae_w_lit(w, "\" input_set=\"");
+      dae_w_uint_fast(w, input->inputSet);
+      dae_w_lit(w, "\"/>");
+    }
+    dae_w_lit(w, "</instance_material>");
+  }
+
+  if (written)
+    dae_w_lit(w, "</technique_common></bind_material>");
+  ok = w->result == AK_OK;
+
+finish:
+  if (written)
+    rb_destroy(written);
+  return ok;
+}
+
 AK_HIDE
 void
 dae_write_instance_materials(DAEExpState        * __restrict st,
@@ -1020,7 +1139,14 @@ dae_write_instance_materials(DAEExpState        * __restrict st,
   uint32_t         primIdx;
   bool             any;
 
-  if (!geom || !geom->gdata || geom->gdata->type != AK_GEOMETRY_MESH)
+  if (!geom || !geom->gdata)
+    return;
+  if (geom->gdata->type == AK_GEOMETRY_BREP) {
+    if (!dae_write_brep_materials(st, ak_objGet(geom->gdata), inst) && st->w.result == AK_OK)
+      st->w.result = AK_EINVAL;
+    return;
+  }
+  if (geom->gdata->type != AK_GEOMETRY_MESH)
     return;
 
   mesh = ak_objGet(geom->gdata);

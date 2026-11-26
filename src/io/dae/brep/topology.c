@@ -39,17 +39,13 @@ dae_brep_input_source_is_object(AkInput * __restrict inp) {
 
   len = strlen(sem);
   switch (sem[0]) {
-    case 'C':
-      return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_CURVE, 5u)
-             || ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_CURVE2D, 7u);
     case 'E':
       return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_EDGE, 4u)
              || ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_EGDE, 4u);
     case 'F':
       return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_FACE, 4u);
     case 'S':
-      return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_SURFACE, 7u)
-             || ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_SHELL, 5u);
+      return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_SHELL, 5u);
     case 'W':
       return ak_str_eq_packed_fast(sem, len, DAE_BREP_SEM_WIRE, 4u);
     default:
@@ -86,8 +82,8 @@ dae_brep_input(DAEState * __restrict dst,
   if (dae_brep_input_source_is_object(inp))
     return inp;
 
-  url = DAE_URL_FROM(dst, xml, source, parent);
-  rb_insert(dst->inputmap, inp, url);
+  if ((url = DAE_URL_FROM(dst, xml, source, parent)))
+    rb_insert(dst->inputmap, inp, url);
 
   return inp;
 }
@@ -377,4 +373,98 @@ dae_solids(DAEState * __restrict dst,
   }
 
   return solids;
+}
+
+AK_HIDE
+bool
+dae_brep_face_materials(const AkFaces *faces, DAEBRepFaceMaterials *cursor) {
+  const AkInput    *input, *material;
+  const AkAccessor *accessor;
+  size_t            width, stride, rows, i;
+
+  if (!faces || !faces->vcount || !faces->primitives || !cursor)
+    return false;
+
+  material = NULL;
+  width    = 0u;
+  for (input = faces->input; input; input = input->next) {
+    if (input->indexOffset == UINT32_MAX)
+      return false;
+    if (width <= input->indexOffset)
+      width = (size_t)input->indexOffset + 1u;
+    if (input->semanticRaw && strcmp(input->semanticRaw, "MATERIAL") == 0) {
+      if (material)
+        return false;
+      material = input;
+    }
+  }
+
+  if (!material || !(accessor = material->accessor)
+      || (accessor->componentType != AKT_TOKEN && accessor->componentType != AKT_NAME)
+      || accessor->componentCount != 1u || accessor->bytesPerComponent != sizeof(char *)
+      || !accessor->buffer || !accessor->buffer->data || !accessor->count
+      || accessor->byteOffset > accessor->buffer->length
+      || accessor->buffer->length - accessor->byteOffset < sizeof(char *))
+    return false;
+
+  stride = accessor->byteStride ? accessor->byteStride : sizeof(char *);
+  if (stride < sizeof(char *)
+      || accessor->count - 1u > (accessor->buffer->length - accessor->byteOffset - sizeof(char *)) / stride
+      || faces->primitives->count % width
+      || faces->vcount->count > UINT32_MAX)
+    return false;
+
+  rows = faces->primitives->count / width;
+  if (faces->count != faces->vcount->count && faces->count != rows)
+    return false;
+  for (i = 0; i < faces->vcount->count; i++) {
+    if (!faces->vcount->items[i] || faces->vcount->items[i] > rows)
+      return false;
+    rows -= faces->vcount->items[i];
+  }
+  if (rows)
+    return false;
+
+  *cursor = (DAEBRepFaceMaterials){
+    faces->vcount, faces->primitives, accessor, width, material->indexOffset, stride, 0u, 0u
+  };
+  return true;
+}
+
+AK_HIDE
+const char*
+dae_brep_face_material_next(DAEBRepFaceMaterials *cursor) {
+  const AkAccessor    *accessor;
+  const unsigned char *start;
+  const char          *symbol, *other;
+  size_t               wires, first, i;
+  uint32_t             slot, check;
+
+  if (!cursor || cursor->face >= cursor->counts->count)
+    return NULL;
+
+  wires         = cursor->counts->items[cursor->face++];
+  first         = cursor->index + cursor->offset;
+  cursor->index += wires * cursor->width;
+  slot          = cursor->indices->items[first];
+  accessor      = cursor->accessor;
+  if (slot >= accessor->count)
+    return NULL;
+
+  start = (const unsigned char *)accessor->buffer->data + accessor->byteOffset;
+  memcpy(&symbol, start + (size_t)slot * cursor->stride, sizeof(symbol));
+  if (!symbol || !symbol[0])
+    return NULL;
+
+  for (i = 1; i < wires; i++) {
+    check = cursor->indices->items[first + i * cursor->width];
+    if (check == slot)
+      continue;
+    if (check >= accessor->count)
+      return NULL;
+    memcpy(&other, start + (size_t)check * cursor->stride, sizeof(other));
+    if (!other || strcmp(other, symbol) != 0)
+      return NULL;
+  }
+  return symbol;
 }

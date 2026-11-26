@@ -245,6 +245,13 @@ AkTechniqueFxCommon*
 ak_getProfileTechniqueCommon(AkEffect * __restrict effect);
 
 AK_HIDE
+AkMaterialBinding*
+ak__materialMakeInstanceBinding(AkHeap             * __restrict heap,
+                                AkInstanceGeometry * __restrict instance,
+                                AkInstanceMaterial * __restrict materialInst,
+                                AkMeshPrimitive    * __restrict prim);
+
+AK_HIDE
 void
 ak__instanceGeometryApplyBindMaterial(AkInstanceGeometry * __restrict instance,
                                       AkBindMaterial     * __restrict bindMat);
