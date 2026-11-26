@@ -407,6 +407,11 @@ typedef struct AkBoundryRep {
   AkTree            *extra;
 } AkBoundryRep;
 
+/* Returns the borrowed local FACE or SHELL target, or NULL if unresolved. */
+AK_EXPORT
+const void*
+ak_brep_topology_target(const AkInput *input);
+
 /*!
  * @brief Shared geometry definition containing a tagged concrete payload.
  *

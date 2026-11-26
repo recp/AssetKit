@@ -299,6 +299,8 @@ dae_shells(DAEState * __restrict dst,
       AkInput *inp;
 
       if ((inp = dae_brep_input(dst, xml, shells))) {
+        if (!strcmp(inp->semanticRaw, "FACE"))
+          inp->reserved = DAE_XMLA8(xml, source);
         inp->next      = shells->input;
         shells->input  = inp;
         shells->inputCount++;
@@ -348,6 +350,8 @@ dae_solids(DAEState * __restrict dst,
       AkInput *inp;
 
       if ((inp = dae_brep_input(dst, xml, solids))) {
+        if (!strcmp(inp->semanticRaw, "SHELL"))
+          inp->reserved = DAE_XMLA8(xml, source);
         inp->next      = solids->input;
         solids->input  = inp;
         solids->inputCount++;

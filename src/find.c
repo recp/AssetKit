@@ -15,6 +15,17 @@
  */
 
 #include "common.h"
+#include <string.h>
+
+AK_EXPORT
+const void*
+ak_brep_topology_target(const AkInput *input) {
+  if (!input || !input->semanticRaw
+      || (strcmp(input->semanticRaw, "FACE") && strcmp(input->semanticRaw, "SHELL")))
+    return NULL;
+
+  return input->reserved;
+}
 
 AK_EXPORT
 void *

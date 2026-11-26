@@ -20,6 +20,27 @@
 #include "curve.h"
 #include "surface.h"
 #include "topology.h"
+#include <string.h>
+
+static
+void
+dae_brep_link_target(AkInput *input, const char *semantic, void *target) {
+  const char       *id;
+  const xml_attr_t *source;
+  size_t            length;
+
+  id     = target ? ak_getId(target) : NULL;
+  length = id ? strlen(id) : 0;
+  for (; input; input = input->next) {
+    if (strcmp(input->semanticRaw, semantic))
+      continue;
+
+    source = input->reserved;
+    input->reserved = length && source && source->valsize == length + 1
+                         && source->val[0] == '#' && !memcmp(source->val + 1, id, length)
+                       ? target : NULL;
+  }
+}
 
 AK_HIDE
 AkObject*
@@ -66,6 +87,11 @@ dae_brep(DAEState   * __restrict dst,
     }
     xml = xml->next;
   }
+
+  if (brep->shells)
+    dae_brep_link_target(brep->shells->input, "FACE", brep->faces);
+  if (brep->solids)
+    dae_brep_link_target(brep->solids->input, "SHELL", brep->shells);
 
   return obj;
 }
