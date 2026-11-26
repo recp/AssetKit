@@ -226,44 +226,31 @@ ak_strtob(char    * __restrict src,
           size_t               srclen,
           unsigned long        n,
           AkBool  * __restrict dest) {
-  AkBool *out;
-  char   *tok, *end;
-  char    c;
-  unsigned long rem;
+  AkBool        *out;
+  char          *tok, *end, *start;
+  unsigned long  rem;
+  char           c;
 
-  if (n == 0)
-    return 0;
-  
+  if (!src || !dest || !n)
+    return n;
+
   out = dest;
   tok = src;
+  end = srclen ? src + srclen : NULL;
   rem = n;
-  
-  if (srclen != 0) {
-    end = src + srclen;
-    
-    do {
-      while (tok < end && ((void)(c = *tok), AK_ARRAY_SEP_CHECK))
-        tok++;
-      if (tok >= end)
-        break;
-      
-      *out++ = tok[0] == 't' || tok[0] == 'T';
+  while (rem && (!end || tok < end)) {
+    while ((!end || tok < end) && ((void)(c = *tok), AK_ARRAY_SEP_CHECK))
       tok++;
-      rem--;
-    } while (rem > 0ul && tok < end);
-  } else {
-    do {
-      while (((void)(c = *tok), AK_ARRAY_SEP_CHECK))
-        tok++;
-      if (*tok == '\0')
-        break;
-      
-      *out++ = tok[0] == 't' || tok[0] == 'T';
+    if ((end && tok == end) || !*tok)
+      break;
+
+    start = tok++;
+    while ((!end || tok < end) && (c = *tok) && !AK_ARRAY_SEP_CHECK)
       tok++;
-      rem--;
-    } while (rem > 0ul && *tok != '\0');
+    *out++ = *start == 't' || *start == 'T' || (*start == '1' && tok == start + 1);
+    rem--;
   }
-  
+
   return rem;
 }
 
