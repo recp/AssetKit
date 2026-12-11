@@ -20,6 +20,7 @@
 
 #include <ctype.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +66,20 @@ typedef struct AkCliInspectOptions {
   const char        *input;
   const char        *output;
   AkCliReportFormat reportFormat;
+  bool               geometry;
 } AkCliInspectOptions;
+
+typedef struct AkCliGeometryReport {
+  uint64_t meshes;
+  uint64_t splines;
+  uint64_t breps;
+  uint64_t primitives;
+  uint64_t triangles;
+  uint64_t polygons;
+  uint64_t lineSegments;
+  uint64_t points;
+  uint64_t gaussianSplats;
+} AkCliGeometryReport;
 
 static int
 ak_cli_streq(const char *a, const char *b) {
@@ -134,6 +148,7 @@ ak_cli_print_usage(FILE *out) {
           "Inspect options:\n"
           "      --json                  JSON report\n"
           "      --text                  Text report\n"
+          "      --geometry              Include topology counts and unit scale\n"
           "  -o, --output <path>         Write report to file\n\n",
           AK_VERSION_STRING);
 }
@@ -538,7 +553,102 @@ ak_cli_count_package_parts(const AkPrintDocument *print,
 }
 
 static void
-ak_cli_inspect_text(FILE *out, const char *path, const AkDoc *doc) {
+ak_cli_inspect_geometry(const AkDoc *doc, AkCliGeometryReport *report) {
+  AkGeometry            *geometry;
+  const AkMesh          *mesh;
+  const AkMeshPrimitive *prim;
+
+  for (geometry = doc->lib.geometries.first; geometry; geometry = geometry->next) {
+    if (!geometry->gdata)
+      continue;
+
+    switch (geometry->gdata->type) {
+      case AK_GEOMETRY_SPLINE:
+        report->splines++;
+        continue;
+      case AK_GEOMETRY_BREP:
+        report->breps++;
+        continue;
+    }
+
+    if (!(mesh = ak_meshFromGeometry(geometry)))
+      continue;
+
+    report->meshes++;
+    for (prim = mesh->primitive; prim; prim = prim->next) {
+      report->primitives++;
+      switch (prim->type) {
+        case AK_PRIMITIVE_TRIANGLES:
+          report->triangles += prim->nPolygons;
+          break;
+        case AK_PRIMITIVE_POLYGONS:
+          report->polygons += prim->nPolygons;
+          break;
+        case AK_PRIMITIVE_LINES:
+          report->lineSegments += prim->nPolygons;
+          break;
+        case AK_PRIMITIVE_POINTS:
+          if (prim->gsplat)
+            report->gaussianSplats += prim->nPolygons;
+          else
+            report->points += prim->nPolygons;
+          break;
+      }
+    }
+  }
+}
+
+static void
+ak_cli_print_geometry(FILE *out,
+                      const AkDoc *doc,
+                      const AkCliGeometryReport *report,
+                      bool json) {
+  double metersPerUnit;
+
+  metersPerUnit = doc->unit ? doc->unit->dist : 0.0;
+  if (json) {
+    fprintf(out,
+            ",\n"
+            "  \"geometry\": {\n"
+            "    \"meshes\": %" PRIu64 ",\n"
+            "    \"splines\": %" PRIu64 ",\n"
+            "    \"breps\": %" PRIu64 ",\n"
+            "    \"primitives\": %" PRIu64 ",\n"
+            "    \"triangles\": %" PRIu64 ",\n"
+            "    \"polygon_faces\": %" PRIu64 ",\n"
+            "    \"line_segments\": %" PRIu64 ",\n"
+            "    \"points\": %" PRIu64 ",\n"
+            "    \"gaussian_splats\": %" PRIu64 ",\n"
+            "    \"meters_per_unit\": ",
+            report->meshes, report->splines, report->breps, report->primitives,
+            report->triangles, report->polygons, report->lineSegments, report->points,
+            report->gaussianSplats);
+    if (metersPerUnit > 0.0 && isfinite(metersPerUnit))
+      fprintf(out, "%.17g", metersPerUnit);
+    else
+      fputs("null", out);
+    fputs("\n  }", out);
+    return;
+  }
+
+  fprintf(out,
+          "geometry: %" PRIu64 " meshes, %" PRIu64 " splines, %" PRIu64 " B-reps\n"
+          "topology: %" PRIu64 " primitives, %" PRIu64 " triangles, %" PRIu64 " polygon faces,"
+          " %" PRIu64 " line segments, %" PRIu64 " points, %" PRIu64 " Gaussian splats\n",
+          report->meshes, report->splines, report->breps, report->primitives,
+          report->triangles, report->polygons, report->lineSegments, report->points,
+          report->gaussianSplats);
+  if (metersPerUnit > 0.0 && isfinite(metersPerUnit))
+    fprintf(out, "meters_per_unit: %.17g\n", metersPerUnit);
+  else
+    fputs("meters_per_unit: unknown\n", out);
+}
+
+static void
+ak_cli_inspect_text(FILE *out,
+                    const char *path,
+                    const AkDoc *doc,
+                    const AkCliGeometryReport *geometry) {
   const AkPrintDocument *print;
 
   print = doc ? ak_printDocument((AkDoc *)doc) : NULL;
@@ -564,6 +674,9 @@ ak_cli_inspect_text(FILE *out, const char *path, const AkDoc *doc) {
   fprintf(out, "morphs: %u\n", doc ? doc->lib.morphs.count : 0u);
   fprintf(out, "buffers: %u\n", doc ? doc->lib.buffers.count : 0u);
   fprintf(out, "accessors: %u\n", doc ? doc->lib.accessors.count : 0u);
+
+  if (geometry)
+    ak_cli_print_geometry(out, doc, geometry, false);
 
   if (print) {
     fputs("print_features: ", out);
@@ -608,7 +721,10 @@ ak_cli_inspect_text(FILE *out, const char *path, const AkDoc *doc) {
 }
 
 static void
-ak_cli_inspect_json(FILE *out, const char *path, const AkDoc *doc) {
+ak_cli_inspect_json(FILE *out,
+                    const char *path,
+                    const AkDoc *doc,
+                    const AkCliGeometryReport *geometry) {
   const AkPrintDocument *print;
 
   print = doc ? ak_printDocument((AkDoc *)doc) : NULL;
@@ -654,6 +770,9 @@ ak_cli_inspect_json(FILE *out, const char *path, const AkDoc *doc) {
           doc ? doc->lib.morphs.count : 0u,
           doc ? doc->lib.buffers.count : 0u,
           doc ? doc->lib.accessors.count : 0u);
+
+  if (geometry)
+    ak_cli_print_geometry(out, doc, geometry, true);
 
   if (print) {
     fprintf(out,
@@ -713,10 +832,11 @@ ak_cli_inspect_json(FILE *out, const char *path, const AkDoc *doc) {
 
 static int
 ak_cli_inspect(const AkCliInspectOptions *opts) {
-  AkCliReportFormat format;
-  AkDoc            *doc;
-  AkResult          result;
-  FILE             *out;
+  AkCliGeometryReport report = {0};
+  AkDoc              *doc;
+  FILE               *out;
+  AkCliReportFormat   format;
+  AkResult            result;
 
   if (!opts || !opts->input) {
     ak_cli_print_usage(stderr);
@@ -748,10 +868,13 @@ ak_cli_inspect(const AkCliInspectOptions *opts) {
     }
   }
 
+  if (opts->geometry)
+    ak_cli_inspect_geometry(doc, &report);
+
   if (format == AK_CLI_REPORT_JSON)
-    ak_cli_inspect_json(out, opts->input, doc);
+    ak_cli_inspect_json(out, opts->input, doc, opts->geometry ? &report : NULL);
   else
-    ak_cli_inspect_text(out, opts->input, doc);
+    ak_cli_inspect_text(out, opts->input, doc, opts->geometry ? &report : NULL);
 
   if (out != stdout)
     fclose(out);
@@ -862,6 +985,11 @@ ak_cli_parse(int argc,
       continue;
     }
 
+    if (ak_cli_streq(arg, "--geometry")) {
+      inspect->geometry = true;
+      continue;
+    }
+
     if ((value = ak_cli_arg_value(arg, "--output")) != NULL) {
       inspect->output = value;
       continue;
@@ -901,6 +1029,11 @@ ak_cli_parse(int argc,
 
   if (*action == AK_CLI_ACTION_NONE) {
     fprintf(stderr, "error: action must be -c/--convert or -i/--inspect\n");
+    return -1;
+  }
+
+  if (inspect->geometry && *action != AK_CLI_ACTION_INSPECT) {
+    fprintf(stderr, "error: --geometry requires --inspect\n");
     return -1;
   }
 

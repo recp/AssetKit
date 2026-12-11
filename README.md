@@ -203,8 +203,13 @@ After installation:
 
 ```sh
 assetkit --inspect scene.glb
+assetkit --inspect scene.glb --json --geometry
 assetkit --convert scene.dae scene.glb
 ```
+
+`--geometry` adds topology counts for geometry definitions and the model's
+unit scale when available. Scene instances do not multiply the counts.
+Polygon faces and triangles are reported separately.
 
 #### Samples
 

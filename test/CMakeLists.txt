@@ -49,6 +49,13 @@ target_link_libraries(assetkit_tests PRIVATE libdeflate::libdeflate_static)
 
 add_test(NAME assetkit_tests COMMAND assetkit_tests)
 
+if(AK_BUILD_CLI)
+  add_test(NAME assetkit_cli_geometry
+           COMMAND "${CMAKE_COMMAND}"
+                   "-DASSETKIT=$<TARGET_FILE:assetkit_cli>"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/cli_geometry.cmake")
+endif()
+
 if(TARGET assetkit_spz AND TARGET spz::spz)
   add_executable(assetkit_splat_tests src/io/spz/import.cc)
   target_compile_features(assetkit_splat_tests PRIVATE cxx_std_17)
