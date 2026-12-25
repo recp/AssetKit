@@ -1599,6 +1599,51 @@ TEST_IMPL(path_fullpathn_rejects_too_long_ref) {
   TEST_SUCCESS
 }
 
+TEST_IMPL(gltf_emission_field_order) {
+  static const char json[] =
+    "{\"asset\":{\"version\":\"2.0\"},"
+    "\"images\":[{\"uri\":\"lamp.png\"}],\"textures\":[{\"source\":0}],"
+    "\"materials\":["
+    "{\"emissiveFactor\":[0.25,0.5,1],\"emissiveTexture\":{\"index\":0,\"texCoord\":1}},"
+    "{\"emissiveTexture\":{\"index\":0,\"texCoord\":1},\"emissiveFactor\":[0.25,0.5,1]},"
+    "{\"emissiveTexture\":{\"index\":0}}]}";
+  AkDoc           *doc = NULL;
+  AkMaterial      *mat;
+  AkMaterialInput *input;
+  FILE            *file;
+  char             dirTemplate[PATH_MAX], path[PATH_MAX];
+  const char      *base;
+  char            *dir;
+  uint32_t         i;
+
+  base = getenv("TMPDIR");
+  if (!base || !base[0])
+    base = "/tmp";
+
+  snprintf(dirTemplate, sizeof(dirTemplate), "%s/assetkit-emission-XXXXXX", base);
+  ASSERT((dir = mkdtemp(dirTemplate)));
+  snprintf(path, sizeof(path), "%s/lamp.gltf", dir);
+  ASSERT((file = fopen(path, "wb")));
+  ASSERT(fwrite(json, 1u, sizeof(json) - 1u, file) == sizeof(json) - 1u);
+  ASSERT(fclose(file) == 0);
+  ASSERT(ak_load(&doc, path, AK_FILE_TYPE_GLTF) == AK_OK && doc);
+  unlink(path);
+  rmdir(dir);
+
+  mat = doc->lib.materials.first;
+  for (i = 0; i < 3u; i++, mat = mat->next) {
+    ASSERT(mat && mat->surface && (input = mat->surface->emissive));
+    ASSERT(input->texture && input->texture->texture);
+    ASSERT(input->texture->slot == (i == 2u ? 0 : 1));
+    ASSERT(input->color.vec[0] == (i == 2u ? 0.0f : 0.25f));
+    ASSERT(input->color.vec[1] == (i == 2u ? 0.0f : 0.5f));
+    ASSERT(input->color.vec[2] == (i == 2u ? 0.0f : 1.0f));
+  }
+  ak_free(doc);
+
+  TEST_SUCCESS
+}
+
 TEST_IMPL(gltf_load_short_buffer_uri) {
   AkDoc      *doc;
   char        dirTemplate[PATH_MAX];

@@ -1084,18 +1084,26 @@ gltf_materials(json_t * __restrict jmaterial,
         json_array_float(input->color.vec, jmatVal, 0.0f, 3, true);
         input->color.vec[3] = 1.0f;
       } else if (gltf_jsonKeyEqLen(jmatVal, _s_gltf_emissiveTex, 15)) {
-        gltf_materialColor(gst,
-                           surface,
-                           &surface->emissive,
-                           ak_materialSemanticName(AK_MATERIAL_SEMANTIC_EMISSIVE),
-                           0.0f, 0.0f, 0.0f, 1.0f,
-                           gltf_materialTexRef(gst,
-                                                surface,
-                                                jmatVal,
-                                                AK_TEXTURE_COLORSPACE_SRGB,
-                                                AK_TEXTURE_CHANNEL_RGB),
-                           AK_TEXTURE_COLORSPACE_SRGB,
-                           AK_TEXTURE_CHANNEL_RGB);
+        AkMaterialInput *input;
+
+        /* preserve an earlier emissiveFactor. a new input defaults to black. */
+        input = gltf_materialInput(gst,
+                                   surface,
+                                   &surface->emissive,
+                                   ak_materialSemanticName(AK_MATERIAL_SEMANTIC_EMISSIVE),
+                                   AK_MATERIAL_VALUE_COLOR,
+                                   AK_TEXTURE_CHANNEL_RGB);
+
+        input->texture = gltf_materialTexRef(gst,
+                                             surface,
+                                             jmatVal,
+                                             AK_TEXTURE_COLORSPACE_SRGB,
+                                             AK_TEXTURE_CHANNEL_RGB);
+        input->color.vec[3] = 1.0f;
+        if (input->texture) {
+          input->source     = AK_MATERIAL_INPUT_TEXTURE;
+          input->colorSpace = AK_TEXTURE_COLORSPACE_SRGB;
+        }
       } else if (gltf_jsonKeyEqLen(jmatVal, _s_gltf_occlusionTex, 16)) {
         gltf_materialScalar(gst,
                             surface,
