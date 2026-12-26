@@ -25,7 +25,7 @@
 #include <errno.h>
 #include <math.h>
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
 #  include <malloc.h>
 #  define AK_ALLOCA _alloca
 #else
