@@ -283,7 +283,9 @@ gltf_materialParseSpecular(AkGLTFState       * __restrict gst,
                            AkMaterialSurface * __restrict surface,
                            json_t            * __restrict jspec) {
   AkMaterialSpecularFeature *specular;
-  json_t                    *jval;
+  json_t                    *jval, *color = NULL;
+  AkTextureRef              *map = NULL;
+  AkMaterialInput           *input;
 
   specular = (void*)gltf_materialEnsureFeature(gst,
                                                surface,
@@ -315,32 +317,29 @@ gltf_materialParseSpecular(AkGLTFState       * __restrict gst,
                           AK_TEXTURE_COLORSPACE_LINEAR,
                           AK_TEXTURE_CHANNEL_A);
     } else if (GLTF_JSON_KEY_EQ(jval, specularColorFactor)) {
-      AkMaterialInput *input;
-      input = gltf_materialColor(gst,
-                                 specular,
-                                 &specular->color,
-                                 _s_ak_specularColor,
-                                 1.0f, 1.0f, 1.0f, 1.0f,
-                                 specular->color ? specular->color->texture : NULL,
-                                 AK_TEXTURE_COLORSPACE_SRGB,
-                                 AK_TEXTURE_CHANNEL_RGB);
-      json_array_float(input->color.vec, jval, 0.0f, 3, true);
-      input->color.vec[3] = 1.0f;
+      color = jval;
     } else if (GLTF_JSON_KEY_EQ(jval, specularColorTexture)) {
-      gltf_materialColor(gst,
-                         specular,
-                         &specular->color,
-                         _s_ak_specularColor,
-                         1.0f, 1.0f, 1.0f, 1.0f,
-                         gltf_materialTexRef(gst,
-                                              specular,
-                                              jval,
-                                              AK_TEXTURE_COLORSPACE_SRGB,
-                                              AK_TEXTURE_CHANNEL_RGB),
-                         AK_TEXTURE_COLORSPACE_SRGB,
-                         AK_TEXTURE_CHANNEL_RGB);
+      map = gltf_materialTexRef(gst,
+                                specular,
+                                jval,
+                                AK_TEXTURE_COLORSPACE_SRGB,
+                                AK_TEXTURE_CHANNEL_RGB);
     }
     jval = jval->next;
+  }
+
+  /* build the slot once so a later texture cannot reset the tint. */
+  if (color || map) {
+    input = gltf_materialColor(gst,
+                               specular,
+                               &specular->color,
+                               _s_ak_specularColor,
+                               1.0f, 1.0f, 1.0f, 1.0f,
+                               map,
+                               AK_TEXTURE_COLORSPACE_SRGB,
+                               AK_TEXTURE_CHANNEL_RGB);
+    if (color)
+      json_array_float(input->color.vec, color, 1.0f, 3, true);
   }
 }
 
