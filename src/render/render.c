@@ -344,14 +344,13 @@ ak_render_job_layout(AkRenderJob * __restrict job) {
   job->attributeCount = count;
   job->vertexCount    = vertexCount;
   job->hasDirectionAttribute = haveDirectionAttribute;
-  /*
-   * One texture-coordinate stream has no ambiguous instance binding:
-   * every texture maps to SceneKit channel zero. Multiple streams require
-   * the exact primitive+instance material context, so keep such jobs apart.
-   */
-  job->materialContext = texcoordCount > 1
-    ? ((uintptr_t)job->primitive ^ ((uintptr_t)job->instance >> 4))
-    : 0u;
+
+  /* variant overrides belong to the primitive even when the default
+   * material matches. multiple UV sets also depend on instance bindings. */
+  if (texcoordCount > 1)
+    job->materialContext = (uintptr_t)job->primitive ^ ((uintptr_t)job->instance >> 4);
+  else if (job->primitive->variantMappings)
+    job->materialContext = (uintptr_t)job->primitive;
   return true;
 }
 
@@ -765,7 +764,9 @@ ak_render_jobs_share_batch(const AkRenderJob * __restrict a,
   if (a->primitiveType != b->primitiveType
       || a->attributeCount != b->attributeCount
       || a->material != b->material
-      || a->materialContext != b->materialContext)
+      || a->materialContext != b->materialContext
+      || (a->primitive != b->primitive
+          && (a->primitive->variantMappings || b->primitive->variantMappings)))
     return false;
 
   for (i = 0; i < a->attributeCount; i++) {

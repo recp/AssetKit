@@ -295,6 +295,7 @@ TEST_IMPL(gltf_export_material_variants) {
   AkDoc                    *roundTrip;
   AkScene                  *scene;
   AkNode                   *root, *node;
+  AkSceneRenderData        *data;
   AkGeometry               *geom;
   AkMesh                   *mesh;
   AkMeshPrimitive          *prim;
@@ -390,6 +391,15 @@ TEST_IMPL(gltf_export_material_variants) {
   ASSERT(ak_test_files_equal(gltfPath, roundGltfPath));
   ASSERT(ak_test_files_equal(binPath, roundBinPath));
   ak_free(roundTrip);
+
+  /* identical defaults can still diverge on a variant switch. */
+  geom = ak_test_make_triangle_geom(heap, doc, positions);
+  mesh = ak_objGet(geom->gdata);
+  mesh->primitive->material = baseMat;
+  ASSERT(ak_nodeAttachGeometry(node, geom) != NULL);
+  ASSERT(ak_sceneBuildRenderData(scene, &data) == AK_OK);
+  ASSERT(data && data->groups[data->rootGroupIndex].batchCount == 2);
+  ak_sceneRenderDataFree(data);
 
   ak_heap_destroy(heap);
   ak_test_export_cleanup(outDir);
