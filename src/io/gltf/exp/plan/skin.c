@@ -380,7 +380,7 @@ gltf_camera_supported(AkCamera * __restrict camera) {
       ortho = (AkOrthographic *)proj;
       if (!gltf_float_positive(ortho->xmag)
           || !gltf_float_positive(ortho->ymag)
-          || !gltf_float_positive(ortho->znear)
+          || !gltf_float_nonnegative(ortho->znear)
           || !gltf_float_positive(ortho->zfar)
           || ortho->zfar <= ortho->znear)
         return false;

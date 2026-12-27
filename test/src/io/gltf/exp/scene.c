@@ -266,6 +266,49 @@ TEST_IMPL(gltf_export_perspective_camera) {
   TEST_SUCCESS
 }
 
+TEST_IMPL(gltf_export_orthographic_camera) {
+  AkHeap         *heap;
+  AkDoc          *doc;
+  AkScene        *scene;
+  AkNode         *root, *node;
+  AkCamera       *camera;
+  AkOrthographic *ortho;
+  AK_TEST_EXPORT_GLTF_PATHS("assetkit_export_orthographic_camera");
+
+  ak_test_export_cleanup(outDir);
+
+  heap = ak_heap_new(NULL, NULL, NULL);
+  doc  = ak_heap_calloc(heap, NULL, sizeof(*doc));
+  ak_heap_setdata(heap, doc);
+
+  scene       = ak_heap_calloc(heap, doc, sizeof(*scene));
+  root        = ak_heap_calloc(heap, scene, sizeof(*root));
+  node        = ak_heap_calloc(heap, doc, sizeof(*node));
+  scene->node = root;
+  doc->scene  = scene;
+
+  camera = ak_camMakeOrthographic(doc, doc, 2.0f, 1.0f, 2.0f, 0.0f, 50.0f);
+  ASSERT(camera != NULL);
+
+  ak_addSubNode(root, node, false);
+  ASSERT(ak_nodeAttachCamera(node, camera) != NULL);
+
+  ASSERT(ak_export(doc, outDir, AK_FILE_TYPE_GLTF) == AK_OK);
+  ASSERT(ak_test_file_contains(gltfPath, "\"camera\":0"));
+  ASSERT(ak_test_file_contains(gltfPath, "\"type\":\"orthographic\""));
+  ASSERT(ak_test_file_contains(gltfPath, "\"znear\":0"));
+
+  ortho = (AkOrthographic *)camera->optics->proj;
+  ortho->znear = -1.0f;
+  ASSERT(ak_export(doc, outDir, AK_FILE_TYPE_GLTF) == AK_OK);
+  ASSERT(!ak_test_file_contains(gltfPath, "\"cameras\""));
+
+  ak_heap_destroy(heap);
+  ak_test_export_cleanup(outDir);
+
+  TEST_SUCCESS
+}
+
 TEST_IMPL(gltf_export_perspective_camera_glb) {
   AkHeap     *heap;
   AkDoc      *doc;
