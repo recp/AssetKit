@@ -58,6 +58,8 @@ wobj_mtl_imfchan(char ch) {
     case 'G': return AK_TEXTURE_CHANNEL_G;
     case 'b':
     case 'B': return AK_TEXTURE_CHANNEL_B;
+    case 'm': /* matte channel */
+    case 'M':
     case 'a':
     case 'A': return AK_TEXTURE_CHANNEL_A;
     default:  return AK_TEXTURE_CHANNEL_NONE;
@@ -308,6 +310,7 @@ wobj_mtl(WOState    * __restrict wst,
               case 'd':
                 p += 2;
                 ak_strtof_line(p, 0, 3, mtl->Kd);
+                mtl->has_Kd = true;
                 break;
               case 's':
                 p += 2;
@@ -643,6 +646,10 @@ wobj_handleMaterial(WOState  * __restrict wst,
     if (surface->type == AK_MATERIAL_TYPE_NONE)
       surface->type = AK_MATERIAL_TYPE_PHONG;
   }
+
+  /* MTL maps multiply the authored tint. an omitted Kd leaves the map intact. */
+  if (mtl->map_Kd && !mtl->has_Kd)
+    glm_vec3_one(mtl->Kd);
 
   surface->baseColor = wobj_colorInput(wst,
                                        surface,

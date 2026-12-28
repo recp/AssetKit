@@ -75,6 +75,7 @@ typedef struct WOMtl {
   float sharpness; /* The default is 60   */
   int   illum;
   bool  map_aat;
+  bool  has_Kd;
   bool  has_Ks;
   bool  has_Ns;
   bool  has_Pr;

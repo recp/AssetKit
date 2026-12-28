@@ -12,7 +12,8 @@
   - [x] Ks - Specular
   - [x] Ke - Emission
   - [x] map_Ka - Ambient Texture
-  - [x] map_Kd - Diffuse Texture
+  - [x] map_Kd - Diffuse texture with neutral tint when Kd is omitted
+  - [x] map_d - Linear dissolve multiplied by d or 1 - Tr
   - [x] map_Ks - Specular Texture
   - [x] map_Ke - Emission Texture
   - [x] map_Ns - Linear exponent map with optional -imfchan
