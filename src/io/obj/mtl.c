@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* parse MTL factors, texture slots and illumination models into surfaces. */
 
 #include "mtl.h"
 #include "../../string_fast.h"
@@ -311,6 +312,7 @@ wobj_mtl(WOState    * __restrict wst,
               case 's':
                 p += 2;
                 ak_strtof_line(p, 0, 3, mtl->Ks);
+                mtl->has_Ks = true;
                 break;
               case 'e':
                 p += 2;
@@ -465,6 +467,23 @@ wobj_mtl(WOState    * __restrict wst,
                 
                 break;
               default: break;
+            }
+            break;
+          case 'N':
+            if (p[1] == 's' && (p[2] == ' ' || p[2] == '\t')) {
+              p += 2;
+              SKIP_SPACES
+
+              begin = p;
+              while ((c = *p) != '\0' && !AK_ARRAY_NLINE_CHECK)
+                p++;
+              end = p;
+
+              mtl->map_Ns = wobj_mtl_map_value(heap,
+                                                mtl,
+                                                begin,
+                                                end,
+                                                &mtl->map_Ns_channels);
             }
             break;
           case 'P':
@@ -788,6 +807,10 @@ wobj_handleMaterial(WOState  * __restrict wst,
                                      wobj_mtl_map_channels(mtl->map_Ka_channels,
                                                            AK_TEXTURE_CHANNEL_RGB));
   classic->diffuse = surface->baseColor;
+
+  if (mtl->map_Ks && !mtl->has_Ks)
+    glm_vec3_one(mtl->Ks);
+
   classic->specular = wobj_colorInput(wst,
                                       classic,
                                       _s_ak_specular,
@@ -806,11 +829,32 @@ wobj_handleMaterial(WOState  * __restrict wst,
                                             AK_TEXTURE_COLORSPACE_SRGB,
                                             AK_TEXTURE_CHANNEL_RGB);
   }
+
   if (mtl->has_Ns && isfinite(mtl->Ns))
     classic->shininess = glm_max(mtl->Ns, 0.0f);
   else
     classic->shininess = 20.0f;
-  classic->ior = mtl->Ni;
+
+  if (mtl->map_Ns) {
+    AkMaterialShininessFeature *shine;
+    AkTextureChannels           channels;
+
+    shine = (AkMaterialShininessFeature *)wobj_feature(wst,
+                                                       surface,
+                                                       AK_MATERIAL_FEATURE_SHININESS,
+                                                       sizeof(*shine));
+
+    channels = wobj_mtl_map_channels(mtl->map_Ns_channels, AK_TEXTURE_CHANNEL_R);
+    shine->exponent = wobj_scalarInput(wst,
+                                       shine,
+                                       "shininess",
+                                       classic->shininess,
+                                       mtl->map_Ns,
+                                       AK_TEXTURE_COLORSPACE_LINEAR,
+                                       channels);
+  }
+
+  classic->ior   = mtl->Ni;
   classic->illum = mtl->illum;
   wobj_featurePush(surface, &classic->base);
 

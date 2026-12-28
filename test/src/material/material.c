@@ -3,6 +3,7 @@
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  */
+/* check material semantics and feature bindings across document formats. */
 
 #include "../../include/common.h"
 
@@ -265,6 +266,7 @@ test_write_obj_shininess_files(const char *objPath,
   fputs("newmtl obj_ns_normalized_range\n"
         "Kd 1 1 1\n"
         "Ks 1 1 1\n"
+        "map_Ns -imfchan b exponent.png\n"
         "Ns 0.5\n"
         "illum 2\n",
         file);
@@ -1772,6 +1774,14 @@ TEST_IMPL(material_obj_adapter) {
   classic = (void *)ak_materialFeature(mat->surface,
                                        AK_MATERIAL_FEATURE_CLASSIC);
   ASSERT(classic && fabsf(classic->shininess - 0.5f) < 0.001f);
+  {
+    const AkMaterialInput *map = ak_materialInput(mat->surface, "shininess");
+
+    ASSERT(map && ak_materialInputTexture(map));
+    ASSERT(map->colorSpace == AK_TEXTURE_COLORSPACE_LINEAR);
+    ASSERT(ak_materialInputChannels(map) == AK_TEXTURE_CHANNEL_B);
+    ASSERT(ak_materialInputScalar(map, 0.0f) == 0.5f);
+  }
   ak_free(doc);
 
   snprintf(objAlphaPath, sizeof(objAlphaPath), "%s/vertex_alpha.obj", tmpdir);

@@ -15,6 +15,7 @@
   - [x] map_Kd - Diffuse Texture
   - [x] map_Ks - Specular Texture
   - [x] map_Ke - Emission Texture
+  - [x] map_Ns - Linear exponent map with optional -imfchan
   - [x] Ns - Shininess/specular exponent
   - [x] Ni - Index of refraction
   - [x] bump - Bump/Normal map

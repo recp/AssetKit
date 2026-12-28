@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* write Wavefront material factors, sampler channels and texture references. */
 
 #include "material.h"
 #include "writer.h"
@@ -634,6 +635,7 @@ wobj_write_material(WOBJExpState    * __restrict st,
                     WOBJExpMaterial * __restrict out) {
   AkMaterialSurface        *surface;
   AkMaterialClassicFeature *classic;
+  AkMaterialShininessFeature *shine;
   AkMaterialClearcoatFeature *clearcoat;
   AkMaterialSheenFeature   *sheen;
   AkMaterialAnisotropyFeature *anisotropy;
@@ -656,6 +658,8 @@ wobj_write_material(WOBJExpState    * __restrict st,
   surface   = out->material ? out->material->surface : NULL;
   classic   = (AkMaterialClassicFeature *)ak_materialFeature(
     surface, AK_MATERIAL_FEATURE_CLASSIC);
+  shine     = (AkMaterialShininessFeature *)ak_materialFeature(
+    surface, AK_MATERIAL_FEATURE_SHININESS);
   clearcoat = (AkMaterialClearcoatFeature *)ak_materialFeature(
     surface, AK_MATERIAL_FEATURE_CLEARCOAT);
   sheen = (AkMaterialSheenFeature *)ak_materialFeature(
@@ -702,14 +706,19 @@ wobj_write_material(WOBJExpState    * __restrict st,
   wobj_w_float3(w, ke);
   wobj_w_ch(w, '\n');
   WOBJ_W_LIT(w, "Ns ");
-  wobj_w_float_fast(w, wobj_surface_ns(surface, classic));
+  wobj_w_float_fast(w, shine ? ak_materialInputScalar(shine->exponent, 20.0f)
+                               : wobj_surface_ns(surface, classic));
   wobj_w_ch(w, '\n');
-  WOBJ_W_LIT(w, "Pr ");
-  wobj_w_float_fast(w, glm_clamp_zo(ak_materialRoughnessFactor(surface)));
-  wobj_w_ch(w, '\n');
-  WOBJ_W_LIT(w, "Pm ");
-  wobj_w_float_fast(w, glm_clamp_zo(ak_materialMetallicFactor(surface)));
-  wobj_w_ch(w, '\n');
+
+  /* synthesized PBR defaults would override Phong shading on reimport. */
+  if (!shine || roughness || metallic || ak_materialTypeIsPBR(surface->type)) {
+    WOBJ_W_LIT(w, "Pr ");
+    wobj_w_float_fast(w, glm_clamp_zo(ak_materialRoughnessFactor(surface)));
+    wobj_w_ch(w, '\n');
+    WOBJ_W_LIT(w, "Pm ");
+    wobj_w_float_fast(w, glm_clamp_zo(ak_materialMetallicFactor(surface)));
+    wobj_w_ch(w, '\n');
+  }
   if (sheen && sheen->color) {
     WOBJ_W_LIT(w, "Ps ");
     wobj_w_float_fast(w, glm_clamp_zo(wobj_input_scalar_or_avg(sheen->color, 0.0f)));
@@ -751,6 +760,7 @@ wobj_write_material(WOBJExpState    * __restrict st,
   wobj_w_map(st, w, "map_Ka", classic ? classic->ambient : NULL);
   wobj_w_map(st, w, "map_Kd", baseColor);
   wobj_w_map(st, w, "map_Ks", classic ? classic->specular : NULL);
+  wobj_w_map(st, w, "map_Ns", shine ? shine->exponent : NULL);
   wobj_w_map(st, w, "map_Pr", roughness);
   wobj_w_map(st, w, "map_Pm", metallic);
   wobj_w_map(st, w, "map_Ps", sheen ? sheen->color : NULL);

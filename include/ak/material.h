@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* describe material surfaces, their optional features and typed inputs. */
 
 #ifndef assetkit_material_h
 #define assetkit_material_h
@@ -159,7 +160,8 @@ typedef enum AkMaterialFeatureType {
   AK_MATERIAL_FEATURE_DIFFUSE_TRANSMISSION,
   AK_MATERIAL_FEATURE_SUBSURFACE,
   AK_MATERIAL_FEATURE_CLASSIC,
-  AK_MATERIAL_FEATURE_SHADER_NETWORK
+  AK_MATERIAL_FEATURE_SHADER_NETWORK,
+  AK_MATERIAL_FEATURE_SHININESS
 } AkMaterialFeatureType;
 
 typedef struct AkMaterialFeature {
@@ -240,6 +242,12 @@ typedef struct AkMaterialSubsurfaceFeature {
   AkMaterialInput  *radius;
   float             anisotropy;
 } AkMaterialSubsurfaceFeature;
+
+/* optional linear map and multiplier for the classic specular exponent */
+typedef struct AkMaterialShininessFeature {
+  AkMaterialFeature base;
+  AkMaterialInput  *exponent;
+} AkMaterialShininessFeature;
 
 typedef struct AkMaterialClassicFeature {
   AkMaterialFeature base;

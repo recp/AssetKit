@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* check Wavefront export and material and geometry round trips. */
 
 #include "../../../test_export_common.h"
 
@@ -606,6 +607,7 @@ TEST_IMPL(obj_export_material_texture_copy) {
   AkMaterial        *mat;
   AkMaterialSurface *surface;
   AkMaterialClassicFeature *classic;
+  AkMaterialShininessFeature shine = {0};
   AkMaterialInput   *baseColor;
   AkMaterialInput   *metallic;
   AkMaterialInput   *roughness;
@@ -738,6 +740,9 @@ TEST_IMPL(obj_export_material_texture_copy) {
   surface->roughness = roughness;
   surface->features  = &classic->base;
   classic->base.type = AK_MATERIAL_FEATURE_CLASSIC;
+  classic->base.next = &shine.base;
+  shine.base.type    = AK_MATERIAL_FEATURE_SHININESS;
+  shine.exponent     = metallic;
   classic->specular  = baseColor;
   prim->material     = mat;
 
@@ -765,6 +770,7 @@ TEST_IMPL(obj_export_material_texture_copy) {
   ASSERT(stTex.st_size == 7);
   ASSERT(ak_test_file_contains(mtlPath, "map_Kd image_0_Extra.PNG"));
   ASSERT(ak_test_file_contains(mtlPath, "map_Ks image_0_Extra.PNG"));
+  ASSERT(ak_test_file_contains(mtlPath, "map_Ns -imfchan b image_0_Extra.PNG"));
   ASSERT(ak_test_file_contains(mtlPath, "map_Pr -imfchan g image_0_Extra.PNG"));
   ASSERT(ak_test_file_contains(mtlPath, "map_Pm -imfchan b image_0_Extra.PNG"));
 
@@ -778,6 +784,8 @@ TEST_IMPL(obj_export_material_texture_copy) {
   ASSERT(roundSurface->metallic != NULL);
   ASSERT(ak_materialInputChannels(roundSurface->roughness) == AK_TEXTURE_CHANNEL_G);
   ASSERT(ak_materialInputChannels(roundSurface->metallic) == AK_TEXTURE_CHANNEL_B);
+  ASSERT(ak_materialInputChannels(ak_materialInput(roundSurface, "shininess"))
+         == AK_TEXTURE_CHANNEL_B);
   ak_free(roundTrip);
 
   source->type          = AK_IMAGE_SOURCE_BUFFER;

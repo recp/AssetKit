@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* hold parser state and private material and geometry records for OBJ. */
 
 #ifndef wobj_commoh_h
 #define wobj_commoh_h
@@ -47,6 +48,7 @@ typedef struct WOMtl {
   AkTextureChannels map_Ka_channels;
   AkTextureChannels map_Kd_channels;
   AkTextureChannels map_Ks_channels;
+  AkTextureChannels map_Ns_channels;
   AkTextureChannels map_Ke_channels;
   AkTextureChannels map_Pr_channels;
   AkTextureChannels map_Pm_channels;
@@ -73,6 +75,7 @@ typedef struct WOMtl {
   float sharpness; /* The default is 60   */
   int   illum;
   bool  map_aat;
+  bool  has_Ks;
   bool  has_Ns;
   bool  has_Pr;
   bool  has_Pm;

@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* resolve surface inputs, named features and material bindings. */
 
 #include "../common.h"
 #include "../string_fast.h"
@@ -137,6 +138,11 @@ ak__materialInputByName(AkMaterialSurface * __restrict surface,
         AK_MATERIAL_MATCH_INPUT(f->weight);
         AK_MATERIAL_MATCH_INPUT(f->color);
         AK_MATERIAL_MATCH_INPUT(f->radius);
+        break;
+      }
+      case AK_MATERIAL_FEATURE_SHININESS: {
+        AkMaterialShininessFeature *f = (void*)feature;
+        AK_MATERIAL_MATCH_INPUT(f->exponent);
         break;
       }
       case AK_MATERIAL_FEATURE_CLASSIC: {
