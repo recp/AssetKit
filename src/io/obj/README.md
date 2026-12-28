@@ -13,6 +13,8 @@
   - [x] Ke - Emission
   - [x] map_Ka - Ambient Texture
   - [x] map_Kd - Diffuse texture with neutral tint when Kd is omitted
+  - [x] Repeated map paths share a texture across slots and materials. Each slot
+    keeps its own channel selection and color space.
   - [x] map_d - Linear dissolve multiplied by d or 1 - Tr
   - [x] map_Ks - Specular Texture
   - [x] map_Ke - Emission Texture

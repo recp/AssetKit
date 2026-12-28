@@ -133,6 +133,7 @@ typedef struct WOState {
   AkGeometryLib *lib_geom;
   AkNode        *node;
   WOMtlLib      *mtlib;
+  RBTree        *textures;
   AkDataContext *dc_pos, *dc_tex, *dc_nor, *dc_col;
   AkAccessor    *ac_pos, *ac_tex, *ac_nor, *ac_col;
   WOObject      *obj;

@@ -265,7 +265,7 @@ test_write_obj_shininess_files(const char *objPath,
 
   fputs("newmtl obj_ns_normalized_range\n"
         "map_Kd color.png\n"
-        "map_d -imfchan m opacity.png\n"
+        "map_d -imfchan m color.png\n"
         "d 0.625\n"
         "Ks 1 1 1\n"
         "map_Ns -imfchan b exponent.png\n"
@@ -1784,6 +1784,12 @@ TEST_IMPL(material_obj_adapter) {
   ASSERT(ak_materialOpacityFactor(mat->surface) == 0.625f);
   ASSERT(ak_materialInputTexture(mat->surface->opacity));
   ASSERT(ak_materialInputChannels(mat->surface->opacity) == AK_TEXTURE_CHANNEL_A);
+  ASSERT(doc->lib.images.count == 2u);
+  ASSERT(doc->lib.textures.count == 2u);
+  ASSERT(mat->surface->baseColor->texture != mat->surface->opacity->texture);
+  ASSERT(mat->surface->baseColor->texture->texture == mat->surface->opacity->texture->texture);
+  ASSERT(mat->surface->baseColor->texture->colorSpace == AK_TEXTURE_COLORSPACE_SRGB);
+  ASSERT(mat->surface->opacity->texture->colorSpace == AK_TEXTURE_COLORSPACE_LINEAR);
   ASSERT(mat->surface->opacity->colorSpace == AK_TEXTURE_COLORSPACE_LINEAR);
 
   {

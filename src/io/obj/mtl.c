@@ -251,7 +251,7 @@ wobj_mtl(WOState    * __restrict wst,
   size_t    mtlstrSize;
   char      c;
 
-  mtllib   = NULL;
+  mtllib   = wst->mtlib;
   mtlstr   = NULL;
   localurl = ak_getFileFrom(wst->doc, name);
 
@@ -260,10 +260,13 @@ wobj_mtl(WOState    * __restrict wst,
       || !((p = mtlstr) && (c = *p) != '\0'))
     goto ret;
 
-  heap              = wst->heap;
-  mtl               = NULL;
-  mtllib            = ak_heap_calloc(heap, wst->tmp, sizeof(*mtllib));
-  mtllib->materials = rb_newtree_str();
+  heap = wst->heap;
+  mtl  = NULL;
+
+  if (!mtllib) {
+    mtllib            = ak_heap_calloc(heap, wst->tmp, sizeof(*mtllib));
+    mtllib->materials = rb_newtree_str();
+  }
   
   /* parse .mtl */
   do {
@@ -875,25 +878,27 @@ wobj_handleMaterial(WOState  * __restrict wst,
   rb_insert(mtllib->materials, mtl->name, mat);
 }
 
+/* slots select their own color space and channels. all MTL maps use the
+ * default sampler until we import per-map options such as -clamp. */
 static
-AkTextureRef*
-wobj_texref(WOState            * __restrict wst,
-            void               * __restrict memp,
-            char               *            name,
-            AkTextureColorSpace             colorSpace,
-            AkTextureChannels               channels) {
+AkTexture*
+wobj_texture(WOState * __restrict wst,
+             char    * __restrict name) {
   AkHeap        *heap;
   AkDoc         *doc;
   AkImage       *image;
   AkImageSource *source;
   AkTexture     *tex;
   AkSampler     *sampler;
-  AkTextureRef  *texref;
- 
+
+  if (!wst->textures)
+    wst->textures = rb_newtree_str();
+  else if ((tex = rb_find(wst->textures, name)))
+    return tex;
+
   heap = wst->heap;
   doc  = wst->doc;
-  
-  /* create image */
+
   image         = ak_heap_calloc(heap, doc, sizeof(*image));
   source        = ak_heap_calloc(heap, image, sizeof(*source));
   source->type  = AK_IMAGE_SOURCE_URI;
@@ -903,7 +908,6 @@ wobj_texref(WOState            * __restrict wst,
   ak_mem_setp(name, source);
   AK_LIB_PREPEND(doc->lib.images, image, next);
 
-  /* create sampler */
   sampler            = ak_heap_calloc(heap, doc, sizeof(*sampler));
   sampler->wrapS     = AK_WRAP_MODE_WRAP;
   sampler->wrapT     = AK_WRAP_MODE_WRAP;
@@ -912,8 +916,7 @@ wobj_texref(WOState            * __restrict wst,
   sampler->mipfilter = AK_MIPFILTER_UNSPECIFIED;
   ak_setypeid(sampler, AKT_SAMPLER2D);
   AK_LIB_PREPEND(doc->lib.samplers, sampler, next);
-  
-  /* create texture */
+
   tex          = ak_heap_calloc(heap, doc, sizeof(*tex));
   tex->type    = AKT_SAMPLER2D;
   tex->image   = image;
@@ -921,12 +924,24 @@ wobj_texref(WOState            * __restrict wst,
 
   AK_LIB_PREPEND(doc->lib.textures, tex, next);
 
-  /* create texture ref */
-  texref = ak_heap_calloc(heap, memp, sizeof(*texref));
+  rb_insert(wst->textures, name, tex);
+  return tex;
+}
+
+static
+AkTextureRef*
+wobj_texref(WOState            * __restrict wst,
+            void               * __restrict memp,
+            char               *            name,
+            AkTextureColorSpace             colorSpace,
+            AkTextureChannels               channels) {
+  AkTextureRef *texref;
+
+  texref = ak_heap_calloc(wst->heap, memp, sizeof(*texref));
   ak_setypeid(texref, AKT_TEXTURE_REF);
   
   texref->coordInputName = _s_TEXCOORD;
-  texref->texture        = tex;
+  texref->texture        = wobj_texture(wst, name);
   texref->slot           = 0;
   ak_texref_usage(texref, colorSpace, channels);
 

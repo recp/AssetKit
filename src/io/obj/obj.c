@@ -835,6 +835,15 @@ wobj_try_parse_tri_fast(WOPrim  * __restrict prim,
   return true;
 }
 
+static
+void
+wobj_releaseLookups(WOState * __restrict wst) {
+  if (wst->mtlib)
+    rb_destroy(wst->mtlib->materials);
+  if (wst->textures)
+    rb_destroy(wst->textures);
+}
+
 AK_HIDE
 AkResult
 wobj_obj(AkDoc     ** __restrict dest,
@@ -1411,12 +1420,14 @@ skip_line:
   *dest = doc;
   
   /* cleanup */
+  wobj_releaseLookups(wst);
   ak_free(wst->tmp);
   ak_releasefile(objstr, objstrSize);
 
   return AK_OK;
 
 err:
+  wobj_releaseLookups(wst);
   ak_free(doc);
   
   if (objstr)
