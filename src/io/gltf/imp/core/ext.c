@@ -108,6 +108,7 @@ static
 bool
 gltf_ext_supported(AkGLTFState      * __restrict gst,
                    const json_t     * __restrict ext) {
+  /* keep byte order for gltf_extNameSearch. */
   static const AkGLTFExtName names[] = {
     GLTF_EXT_NAME(EXT_mesh_gpu_instancing),
     GLTF_EXT_NAME(EXT_texture_webp),
@@ -115,7 +116,6 @@ gltf_ext_supported(AkGLTFState      * __restrict gst,
     GLTF_EXT_NAME(KHR_gaussian_splatting),
     GLTF_EXT_NAME(KHR_lights_punctual),
     GLTF_EXT_NAME(KHR_materials_anisotropy),
-    GLTF_EXT_NAME(KHR_materials_retroreflection),
     GLTF_EXT_NAME(KHR_materials_clearcoat),
     GLTF_EXT_NAME(KHR_materials_diffuse_transmission),
     GLTF_EXT_NAME(KHR_materials_dispersion),
@@ -123,6 +123,7 @@ gltf_ext_supported(AkGLTFState      * __restrict gst,
     GLTF_EXT_NAME(KHR_materials_ior),
     GLTF_EXT_NAME(KHR_materials_iridescence),
     GLTF_EXT_NAME(KHR_materials_pbrSpecularGlossiness),
+    GLTF_EXT_NAME(KHR_materials_retroreflection),
     GLTF_EXT_NAME(KHR_materials_sheen),
     GLTF_EXT_NAME(KHR_materials_specular),
     GLTF_EXT_NAME(KHR_materials_transmission),
