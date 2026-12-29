@@ -180,7 +180,7 @@ ak_meshPrimGenNormals(AkMeshPrimitive * __restrict prim) {
   AkUInt         st, newst, generatedNormals, normalCount, indexMax;
   AkInt          vo;
   size_t         pos_st, normalBytes;
-  uint32_t       count, tuple;
+  uint32_t       count, corners, tuple;
 
   if ((prim->type    != AK_PRIMITIVE_TRIANGLES
        && prim->type != AK_PRIMITIVE_POLYGONS)
@@ -198,12 +198,35 @@ ak_meshPrimGenNormals(AkMeshPrimitive * __restrict prim) {
   pos_st = posAcc->byteStride ? posAcc->byteStride : posAcc->fillByteSize;
   st     = prim->indexStride;
 
-  if (st == 0
-      || !(srcIndices = ak_meshPrimitiveMaterializeIndices(prim))
-      || srcIndices->count == 0)
+  srcIndices = ak_meshPrimitiveMaterializeIndices(prim);
+  if (srcIndices) {
+    if (!st || !srcIndices->count || srcIndices->count > UINT32_MAX
+        || srcIndices->count % st || (uint32_t)vo >= st)
+      return;
+
+    count = (uint32_t)srcIndices->count / st;
+  } else {
+    /* unindexed strips and fans use consecutive attribute elements. */
+    if (prim->indexAccessor || prim->type != AK_PRIMITIVE_TRIANGLES
+        || (((AkTriangles *)prim)->mode != AK_TRIANGLE_STRIP
+            && ((AkTriangles *)prim)->mode != AK_TRIANGLE_FAN)
+        || !posAcc->count || posAcc->count > UINT32_MAX)
+      return;
+
+    for (input = prim->input; input; input = input->next) {
+      if (!input->accessor || input->accessor->count != posAcc->count)
+        return;
+    }
+
+    st    = 1u;
+    vo    = 0;
+    count = (uint32_t)posAcc->count;
+  }
+
+  if (prim->type == AK_PRIMITIVE_TRIANGLES
+      && ((AkTriangles *)prim)->mode == AK_TRIANGLES && count % 3u)
     return;
 
-  count            = (uint32_t)srcIndices->count / st;
   generatedNormals = ak_normalGeneratedCount(prim, count);
   if (generatedNormals == 0)
     return;
@@ -213,30 +236,37 @@ ak_meshPrimGenNormals(AkMeshPrimitive * __restrict prim) {
                     + (size_t)ak_normalIndexGet(srcIndices, (INDEX))         \
                       * pos_st))
 
+  /* each shared corner needs one tuple per incident flat face. */
+  corners = count;
+  if (prim->type == AK_PRIMITIVE_TRIANGLES) {
+    if (generatedNormals > UINT32_MAX / 3u)
+      return;
+    corners = generatedNormals * 3u;
+  }
+
   newst = st + 1;
-  indexMax = ak_indicesMax(srcIndices);
+  if (!newst || corners > UINT32_MAX / newst
+      || (uint64_t)generatedNormals * sizeof(vec3) > UINT32_MAX)
+    return;
+
+  indexMax = srcIndices ? ak_indicesMax(srcIndices) : count - 1u;
   if (generatedNormals - 1 > indexMax)
     indexMax = generatedNormals - 1;
   componentType = ak_indexComponentTypeForMax(indexMax);
 
   /* TODO: for now join this into existing indices,
            but in the future use separate to fix indices  */
-  inpIndices = ak_indexArrayAlloc(heap, prim, count * newst, componentType);
+  inpIndices = ak_indexArrayAlloc(heap, prim, corners * newst, componentType);
   if (!inpIndices)
     return;
 
   inpIndices->max = indexMax;
 
-  for (tuple = 0; tuple < count; tuple++)
-    ak_normalCopyTuple(inpIndices,
-                       srcIndices,
-                       (size_t)tuple * newst,
-                       (size_t)tuple * st,
-                       st);
-
-  if ((size_t)generatedNormals > SIZE_MAX / sizeof(vec3)) {
-    ak_free(inpIndices);
-    return;
+  if (prim->type == AK_PRIMITIVE_POLYGONS) {
+    for (tuple = 0u; tuple < count; tuple++) {
+      ak_normalCopyTuple(inpIndices, srcIndices, (size_t)tuple * newst,
+                         (size_t)tuple * st, st);
+    }
   }
 
   normalBytes = (size_t)generatedNormals * sizeof(vec3);
@@ -337,80 +367,54 @@ ak_meshPrimGenNormals(AkMeshPrimitive * __restrict prim) {
       break;
     }
     case AK_PRIMITIVE_TRIANGLES: {
-      AkTriangles *tri;
-      float *a, *b, *c;
-      vec3   v1, v2, n;
-      AkUInt i, j, idx, ist;
+      AkTriangleMode mode;
+      vec3           ab, ac, normal;
+      float         *a, *b, *c;
+      size_t         dest;
+      uint32_t       i, j, idx, face[3], vertex[3];
 
-      tri = (AkTriangles *)prim;
-      switch (tri->mode) {
-        case AK_TRIANGLES:
-          for (i = 0; i < count; i += 3 /* 3: triangle */) {
-            ist = i * st + vo;
-
-            a = AK_NORMAL_POS(ist);
-            b = AK_NORMAL_POS(ist + st);
-            c = AK_NORMAL_POS(ist + st + st);
-
-            glm_vec3_sub(a, b, v1);
-            glm_vec3_sub(b, c, v2);
-
-            glm_vec3_cross(v1, v2, n);
-            glm_vec3_normalize(n);
-
-            AK_NORMAL_APPEND(n, idx);
-
-            for (j = i; j < i + 3; j++) {
-              ak_normalIndexSet(inpIndices, j * newst + st, idx);
-            }
-          }
-          break;
-        case AK_TRIANGLE_FAN: {
-          float *central = AK_NORMAL_POS(vo);
-          for (i = 1; i < count - 1; i++) {
-            a = central;
-            b = AK_NORMAL_POS(vo + i * st);
-            c = AK_NORMAL_POS(vo + (i + 1) * st);
-
-            // Calculate normal
-            glm_vec3_sub(b, a, v1);
-            glm_vec3_sub(c, a, v2);
-            glm_vec3_cross(v1, v2, n);
-            glm_vec3_normalize(n);
-
-            AK_NORMAL_APPEND(n, idx);
-
-            // Assign normals to central, current, and next vertex
-            ak_normalIndexSet(inpIndices, st, idx);
-            ak_normalIndexSet(inpIndices, i * newst + st, idx);
-            ak_normalIndexSet(inpIndices, (i + 1) * newst + st, idx);
-          }
-          break;
-        }
-        case AK_TRIANGLE_STRIP: {
-          for (i = 0; i < count - 2; i++) {
-            a = AK_NORMAL_POS(vo + i * st);
-            b = AK_NORMAL_POS(vo + (i + 1) * st);
-            c = AK_NORMAL_POS(vo + (i + 2) * st);
-
-            // Calculate normal
-            glm_vec3_sub(b, a, v1);
-            glm_vec3_sub(c, b, v2);
-            glm_vec3_cross(v1, v2, n);
-            glm_vec3_normalize(n);
-
-            AK_NORMAL_APPEND(n, idx);
-
-            // Assign normals to the three vertices of the triangle
-            ak_normalIndexSet(inpIndices, i * newst + st, idx);
-            ak_normalIndexSet(inpIndices, (i + 1) * newst + st, idx);
-            ak_normalIndexSet(inpIndices, (i + 2) * newst + st, idx);
-          }
-          break;
+      mode = ((AkTriangles *)prim)->mode;
+      dest = 0u;
+      for (i = 0u; i < generatedNormals; i++) {
+        if (mode == AK_TRIANGLES) {
+          face[0] = i * 3u;
+          face[1] = face[0] + 1u;
+          face[2] = face[0] + 2u;
+        } else if (mode == AK_TRIANGLE_STRIP) {
+          face[0] = i + (i & 1u);
+          face[1] = i + 1u - (i & 1u);
+          face[2] = i + 2u;
+        } else {
+          face[0] = 0u;
+          face[1] = i + 1u;
+          face[2] = i + 2u;
         }
 
-        default:
-          break;
+        for (j = 0u; j < 3u; j++) {
+          vertex[j] = srcIndices
+                      ? ak_normalIndexGet(srcIndices, (size_t)face[j] * st + vo)
+                      : face[j];
+          if (vertex[j] >= posAcc->count)
+            goto fail;
+        }
+
+        a = (float *)(void *)(pos + (size_t)vertex[0] * pos_st);
+        b = (float *)(void *)(pos + (size_t)vertex[1] * pos_st);
+        c = (float *)(void *)(pos + (size_t)vertex[2] * pos_st);
+        glm_vec3_sub(b, a, ab);
+        glm_vec3_sub(c, a, ac);
+        glm_vec3_cross(ab, ac, normal);
+        glm_vec3_normalize(normal);
+        AK_NORMAL_APPEND(normal, idx);
+
+        for (j = 0u; j < 3u; j++) {
+          if (st == 1u)
+            ak_normalIndexSet(inpIndices, dest, vertex[j]);
+          else
+            ak_normalCopyTuple(inpIndices, srcIndices, dest, (size_t)face[j] * st, st);
+          ak_normalIndexSet(inpIndices, dest + st, idx);
+          dest += newst;
+        }
       }
       break;
     }
@@ -455,9 +459,18 @@ ak_meshPrimGenNormals(AkMeshPrimitive * __restrict prim) {
   input->accessor = acc;
 
   prim->inputCount++;
-  prim->indexStride++;
+  prim->indexStride = newst;
+  if (!srcIndices) {
+    for (nextInput = prim->input; nextInput && nextInput != input; nextInput = nextInput->next) {
+      nextInput->indexOffset = 0;
+    }
+  }
 
-  ak_free(prim->indices);
+  if (prim->type == AK_PRIMITIVE_TRIANGLES)
+    ((AkTriangles *)prim)->mode = AK_TRIANGLES;
+
+  if (prim->indices)
+    ak_free(prim->indices);
   prim->indices = inpIndices;
   prim->indexAccessor = NULL;
 

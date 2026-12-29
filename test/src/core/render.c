@@ -362,17 +362,19 @@ TEST_IMPL(scene_render_data_expands_connected_modes) {
   static const uint32_t loop[]  = {0, 1, 1, 2, 2, 3, 3, 0};
   static const uint32_t strip[] = {0, 1, 2, 2, 1, 3};
   static const uint32_t fan[]   = {0, 1, 2, 0, 2, 3};
-  AkSceneRenderData  *data = NULL;
-  AkRenderGroup      *group;
-  AkRenderBatch      *batch;
-  AkRenderBatchRange *range;
-  AkDoc              *doc = NULL;
-  const uint32_t     *expected;
-  const char         *dir;
-  FILE               *file;
-  char                path[PATH_MAX];
-  uint32_t            i, j, k, n, seen = 0u;
-  int                 fd;
+  AkSceneRenderData      *data = NULL;
+  AkRenderBatchAttribute *position, *normal;
+  AkRenderGroup          *group;
+  AkRenderBatch          *batch;
+  AkRenderBatchRange     *range;
+  AkDoc                  *doc = NULL;
+  const uint32_t         *expected;
+  const char             *dir;
+  FILE                   *file;
+  char                    path[PATH_MAX];
+  uintptr_t               previous;
+  uint32_t                i, j, k, n, seen = 0u;
+  int                     fd;
 
   dir = getenv("TMPDIR");
   snprintf(path, sizeof(path), "%s/assetkit-modes-XXXXXX", dir && *dir ? dir : "/tmp");
@@ -382,8 +384,10 @@ TEST_IMPL(scene_render_data_expands_connected_modes) {
   ASSERT(file != NULL);
   ASSERT(fputs(source, file) >= 0);
   ASSERT(fclose(file) == 0);
+  previous = ak_opt_get(AK_OPT_GEN_NORMALS_IF_NEEDED);
+  ak_opt_set(AK_OPT_GEN_NORMALS_IF_NEEDED, false);
   ASSERT(ak_load(&doc, path, AK_FILE_TYPE_GLTF) == AK_OK && doc && doc->scene);
-  unlink(path);
+  ak_opt_set(AK_OPT_GEN_NORMALS_IF_NEEDED, previous);
 
   ASSERT(ak_sceneBuildRenderData(doc->scene, &data) == AK_OK && data);
   ASSERT(data->includedPrimitiveCount == 4 && !data->skippedPrimitiveCount);
@@ -414,6 +418,45 @@ TEST_IMPL(scene_render_data_expands_connected_modes) {
     }
   }
   ASSERT(seen == 15u);
+  ak_sceneRenderDataFree(data);
+  ak_free(doc);
+
+  /* the strip faces both point up. the fan folds back at the diagonal. */
+  doc  = NULL;
+  data = NULL;
+  ak_opt_set(AK_OPT_GEN_NORMALS_IF_NEEDED, true);
+  ASSERT(ak_load(&doc, path, AK_FILE_TYPE_GLTF) == AK_OK && doc && doc->scene);
+  ak_opt_set(AK_OPT_GEN_NORMALS_IF_NEEDED, previous);
+  unlink(path);
+  ASSERT(ak_sceneBuildRenderData(doc->scene, &data) == AK_OK && data);
+  group = &data->groups[data->rootGroupIndex];
+  if (!group->batchCount && group->instanceCount == 1u)
+    group = &data->groups[group->instances[0].targetGroupIndex];
+
+  seen = 0u;
+  for (i = 0u; i < group->batchCount; i++) {
+    batch = &group->batches[i];
+    if (batch->primitiveType != AK_PRIMITIVE_TRIANGLES)
+      continue;
+
+    position = ak_test_render_attribute(batch, AK_INPUT_POSITION);
+    normal   = ak_test_render_attribute(batch, AK_INPUT_NORMAL);
+    ASSERT(position && normal && normal->componentCount == 3u);
+    for (j = 0u; j < batch->indexCount; j += 3u) {
+      float area;
+      float *a, *b, *c;
+
+      a = position->values + batch->indices[j] * 3u;
+      b = position->values + batch->indices[j + 1u] * 3u;
+      c = position->values + batch->indices[j + 2u] * 3u;
+      area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      for (k = 0u; k < 3u; k++) {
+        ASSERT(area * normal->values[batch->indices[j + k] * 3u + 2u] > 0.99f);
+      }
+    }
+    seen += batch->primitiveCount;
+  }
+  ASSERT(seen == 4u);
   ak_sceneRenderDataFree(data);
   ak_free(doc);
 
