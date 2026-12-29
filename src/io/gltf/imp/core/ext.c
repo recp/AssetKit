@@ -226,7 +226,7 @@ gltf_ext_node(AkGLTFState * __restrict gst,
   jvisible = jvis ? GLTF_JSON_GET8(jvis, visible) : NULL;
 
   if (jvisible)
-    node->visible = json_bool(jvisible, true);
+    node->visible = !json_val_eqsz(jvisible, "false", 5u);
 
   if ((jinstancing = GLTF_JSON_GET(jext, EXT_mesh_gpu_instancing))) {
     node->gpuInstancing = gltf_ext_meshGPUInstancing(gst, node, jinstancing);

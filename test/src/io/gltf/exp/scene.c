@@ -697,7 +697,7 @@ TEST_IMPL(gltf_export_skips_invalid_punctual_light) {
 
 TEST_IMPL(gltf_export_node_visibility) {
   AkHeap     *heap;
-  AkDoc      *doc;
+  AkDoc      *doc, *roundTrip = NULL;
   AkScene    *scene;
   AkNode     *root, *node;
   AK_TEST_EXPORT_GLTF_PATHS("assetkit_export_node_visibility");
@@ -725,6 +725,11 @@ TEST_IMPL(gltf_export_node_visibility) {
   ASSERT(ak_test_file_contains(gltfPath,
                                "\"extensions\":{\"KHR_node_visibility\":{\"visible\":false}}"));
 
+  ASSERT(ak_load(&roundTrip, gltfPath, AK_FILE_TYPE_GLTF) == AK_OK);
+  ASSERT(roundTrip && roundTrip->scene && roundTrip->scene->node);
+  ASSERT(roundTrip->scene->node->chld && !roundTrip->scene->node->chld->visible);
+
+  ak_free(roundTrip);
   ak_heap_destroy(heap);
   ak_test_export_cleanup(outDir);
 
