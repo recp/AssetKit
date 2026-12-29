@@ -20,6 +20,10 @@
 #include "../common.h"
 
 AK_HIDE
+AkMaterial*
+gltf_materialDefault(AkGLTFState * __restrict gst);
+
+AK_HIDE
 void
 gltf_materials(json_t * __restrict json,
                void   * __restrict userdata);

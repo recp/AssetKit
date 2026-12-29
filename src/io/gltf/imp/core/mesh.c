@@ -15,6 +15,7 @@
  */
 
 #include "mesh.h"
+#include "material.h"
 #include "enum.h"
 #include "accessor.h"
 #include "buffer.h"
@@ -524,16 +525,8 @@ gltf_meshes(json_t * __restrict jmesh,
             prim->indexAccessor      = acc;
           }
 
-          if ((jprimVal = primProps.material)) {
-            AkMaterial *mat;
-            int32_t     matIndex;
-
-            matIndex = json_int32(jprimVal, -1);
-            mat = gltf_material_at(gst, matIndex);
-
-            if (mat) { prim->material = mat;                  }
-            else     { prim->material = gst->defaultMaterial; }
-          }
+          if ((jprimVal = primProps.material))
+            prim->material = gltf_material_at(gst, json_int32(jprimVal, -1));
 
           if ((jprimVal = primProps.targets)) {
             json_array_t  *jtargets;
@@ -660,9 +653,9 @@ gltf_meshes(json_t * __restrict jmesh,
 
           prim->nPolygons = gltf_polyCount(prim, mode);
 
-          if (!prim->material) {
-            prim->material = gst->defaultMaterial;
-          }
+          if (!prim->material)
+            prim->material = gltf_materialDefault(gst);
+
         prim_next:
           jprim = jprim->next;
         }

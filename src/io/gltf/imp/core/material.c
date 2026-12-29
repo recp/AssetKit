@@ -262,17 +262,25 @@ gltf_materialInitSurface(AkGLTFState       * __restrict gst,
                       AK_TEXTURE_CHANNEL_G);
 }
 
-static
+/* a document can omit the entire materials array. share one implicit
+ * surface among the primitives that have no material index. */
+AK_HIDE
 AkMaterial*
-gltf_default_mat(AkGLTFState *gst) {
+gltf_materialDefault(AkGLTFState * __restrict gst) {
   AkMaterial        *mat;
   AkMaterialSurface *surface;
 
-  mat     = ak_heap_calloc(gst->heap, gst->doc, sizeof(*mat));
+  if (gst->defaultMaterial)
+    return gst->defaultMaterial;
+
+  mat = ak_heap_calloc(gst->heap, gst->doc, sizeof(*mat));
   ak_setypeid(mat, AKT_MATERIAL);
-  surface = ak_heap_calloc(gst->heap, mat,    sizeof(*surface));
+
+  surface = ak_heap_calloc(gst->heap, mat, sizeof(*surface));
   gltf_materialInitSurface(gst, surface);
-  mat->surface = surface;
+
+  mat->surface         = surface;
+  gst->defaultMaterial = mat;
 
   return mat;
 }
@@ -968,8 +976,6 @@ gltf_materials(json_t * __restrict jmaterial,
   gst          = userdata;
   heap         = gst->heap;
   doc          = gst->doc;
-
-  gst->defaultMaterial = gltf_default_mat(gst);
 
   if (!(jmaterials = json_array(jmaterial)))
     return;

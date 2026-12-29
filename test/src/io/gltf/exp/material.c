@@ -271,15 +271,17 @@ TEST_IMPL(gltf_export_mesh_primitive_extras) {
 }
 
 TEST_IMPL(gltf_export_omits_imported_default_material) {
-  AkDoc       *doc;
-  char         dirTemplate[PATH_MAX];
-  char        *tmpdir;
-  char         gltfPath[PATH_MAX];
-  char         binPath[PATH_MAX];
-  char         outDir[PATH_MAX];
-  char         outGltfPath[PATH_MAX];
-  char         outBinPath[PATH_MAX];
-  const char  *tmpBase;
+  AkMaterialSurface *surface;
+  AkMesh            *mesh;
+  AkDoc             *doc;
+  char               dirTemplate[PATH_MAX];
+  char              *tmpdir;
+  char               gltfPath[PATH_MAX];
+  char               binPath[PATH_MAX];
+  char               outDir[PATH_MAX];
+  char               outGltfPath[PATH_MAX];
+  char               outBinPath[PATH_MAX];
+  const char        *tmpBase;
 
   doc = NULL;
   tmpBase = getenv("TMPDIR");
@@ -303,6 +305,17 @@ TEST_IMPL(gltf_export_omits_imported_default_material) {
                                                   "tri.bin",
                                                   binPath));
   ASSERT(ak_load(&doc, gltfPath, AK_FILE_TYPE_AUTO) == AK_OK && doc);
+  ASSERT(doc->lib.geometries.first && doc->lib.geometries.first->gdata);
+  mesh = ak_objGet(doc->lib.geometries.first->gdata);
+  ASSERT(mesh && mesh->primitive && mesh->primitive->material);
+  surface = mesh->primitive->material->surface;
+  ASSERT(surface && surface->baseColor);
+  ASSERT(surface->baseColor->color.vec[0] == 1.0f
+         && surface->baseColor->color.vec[1] == 1.0f
+         && surface->baseColor->color.vec[2] == 1.0f);
+  ASSERT(ak_materialMetallicFactor(surface) == 1.0f);
+  ASSERT(ak_materialRoughnessFactor(surface) == 1.0f);
+
   ASSERT(ak_export(doc, outDir, AK_FILE_TYPE_GLTF) == AK_OK);
   ASSERT(ak_test_file_contains(outGltfPath, "\"meshes\""));
   ASSERT(!ak_test_file_contains(outGltfPath, "\"materials\""));
