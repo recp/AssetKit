@@ -50,6 +50,7 @@ typedef struct AkRenderJob {
   uint32_t                primitiveCount;
   uint32_t                primitiveType;
   float                   worldDeterminant;
+  uint8_t                 connectedMode; /* zero for independent primitives */
   bool                    reverseWinding;
   bool                    worldIdentity;
   bool                    worldTranslationOnly;
@@ -447,18 +448,49 @@ ak_render_job_topology(AkRenderJob * __restrict job) {
     return false;
 
   switch (primitive->type) {
-    case AK_PRIMITIVE_TRIANGLES:
-      if (((AkTriangles *)primitive)->mode != AK_TRIANGLES
-          || indexCount % 3u != 0)
-        return false;
-      job->primitiveCount = (uint32_t)(indexCount / 3u);
+    case AK_PRIMITIVE_TRIANGLES: {
+      AkTriangleMode mode;
+
+      mode = ((AkTriangles *)primitive)->mode;
+      if (mode == AK_TRIANGLES) {
+        if (indexCount % 3u)
+          return false;
+
+        job->primitiveCount = (uint32_t)(indexCount / 3u);
+      } else {
+        if ((mode != AK_TRIANGLE_STRIP && mode != AK_TRIANGLE_FAN)
+            || indexCount < 3u || indexCount - 2u > UINT32_MAX / 3u)
+          return false;
+
+        job->connectedMode  = (uint8_t)mode;
+        job->primitiveCount = (uint32_t)indexCount - 2u;
+        indexCount          = job->primitiveCount * 3u;
+      }
       break;
-    case AK_PRIMITIVE_LINES:
-      if (((AkLines *)primitive)->mode != AK_LINES
-          || indexCount % 2u != 0)
-        return false;
-      job->primitiveCount = (uint32_t)(indexCount / 2u);
+    }
+    case AK_PRIMITIVE_LINES: {
+      AkLineMode mode;
+
+      mode = ((AkLines *)primitive)->mode;
+      if (mode == AK_LINES) {
+        if (indexCount % 2u)
+          return false;
+
+        job->primitiveCount = (uint32_t)(indexCount / 2u);
+      } else {
+        if ((mode != AK_LINE_STRIP && mode != AK_LINE_LOOP)
+            || indexCount < 2u)
+          return false;
+
+        job->connectedMode  = (uint8_t)mode;
+        job->primitiveCount = (uint32_t)indexCount - (mode == AK_LINE_STRIP);
+        if (job->primitiveCount > UINT32_MAX / 2u)
+          return false;
+
+        indexCount = job->primitiveCount * 2u;
+      }
       break;
+    }
     case AK_PRIMITIVE_POINTS:
       job->primitiveCount = (uint32_t)indexCount;
       break;
@@ -1045,6 +1077,74 @@ ak_sceneRenderDataFree(AkSceneRenderData *renderData) {
   free(renderData);
 }
 
+/* expand connected primitives directly into their final batch range.
+ * read each source index once, including the anchor of a fan or loop. */
+static
+bool
+ak_render_write_indices(const AkRenderJob * __restrict job,
+                        uint32_t          * __restrict dest,
+                        uint32_t                       base) {
+  uint32_t first, prev, next, i, flip;
+  bool     ok = true;
+
+  if (!job->connectedMode) {
+    for (i = 0u; i < job->indexCount; i++) {
+      uint32_t index, offset;
+
+      offset = job->reverseWinding ? i - i % 3u + (2u - i % 3u) : i;
+      index  = ak_render_job_index_value(job, offset, &ok);
+      if (!ok || index >= job->vertexCount)
+        return false;
+
+      dest[i] = base + index;
+    }
+    return true;
+  }
+
+  first = ak_render_job_index_value(job, 0u, &ok);
+  if (!ok || first >= job->vertexCount)
+    return false;
+
+  if (job->primitiveType == AK_PRIMITIVE_LINES) {
+    prev = first;
+    for (i = 0u; i < job->primitiveCount; i++) {
+      if (job->connectedMode == AK_LINE_LOOP && i + 1u == job->primitiveCount)
+        next = first;
+      else
+        next = ak_render_job_index_value(job, i + 1u, &ok);
+      if (!ok || next >= job->vertexCount)
+        return false;
+
+      *dest++ = base + prev;
+      *dest++ = base + next;
+      prev    = next;
+    }
+    return true;
+  }
+
+  prev = ak_render_job_index_value(job, 1u, &ok);
+  if (!ok || prev >= job->vertexCount)
+    return false;
+
+  flip = job->reverseWinding;
+  for (i = 0u; i < job->primitiveCount; i++) {
+    next = ak_render_job_index_value(job, i + 2u, &ok);
+    if (!ok || next >= job->vertexCount)
+      return false;
+
+    dest[flip]      = base + first;
+    dest[1u - flip] = base + prev;
+    dest[2]         = base + next;
+    dest           += 3;
+    if (job->connectedMode == AK_TRIANGLE_STRIP) {
+      first = prev;
+      flip ^= 1u;
+    }
+    prev = next;
+  }
+  return true;
+}
+
 static
 AkResult
 ak_render_build_batch(AkRenderBatch * __restrict batch,
@@ -1162,20 +1262,8 @@ ak_render_build_batch(AkRenderBatch * __restrict batch,
                                     normalMatrix);
     }
 
-    for (j = 0; j < job->indexCount; j++) {
-      uint32_t sourceIndex, sourceOffset;
-      bool     ok;
-
-      ok           = true;
-      sourceOffset = (uint32_t)j;
-      if (job->reverseWinding)
-        sourceOffset = (uint32_t)(j - j % 3u + (2u - j % 3u));
-      sourceIndex = ak_render_job_index_value(job, sourceOffset, &ok);
-      if (!ok || sourceIndex >= job->vertexCount)
-        return AK_EINVAL;
-      batch->indices[indexCursor + j]
-        = (uint32_t)vertexCursor + sourceIndex;
-    }
+    if (!ak_render_write_indices(job, batch->indices + indexCursor, (uint32_t)vertexCursor))
+      return AK_EINVAL;
 
     vertexCursor += job->vertexCount;
     indexCursor  += job->indexCount;

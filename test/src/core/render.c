@@ -343,3 +343,79 @@ TEST_IMPL(scene_render_data_preserves_identity_and_affine_transforms) {
 
   TEST_SUCCESS
 }
+
+TEST_IMPL(scene_render_data_expands_connected_modes) {
+  static const char source[] =
+    "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
+    "\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":["
+    "{\"attributes\":{\"POSITION\":0},\"mode\":2},"
+    "{\"attributes\":{\"POSITION\":0},\"mode\":3,\"indices\":1},"
+    "{\"attributes\":{\"POSITION\":0},\"mode\":5,\"indices\":1},"
+    "{\"attributes\":{\"POSITION\":0},\"mode\":6}]}],"
+    "\"buffers\":[{\"byteLength\":52,\"uri\":\"data:application/octet-stream;base64,"
+    "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAACAPwAAgD8AAAAAAAECAw==\"}],"
+    "\"bufferViews\":[{\"buffer\":0,\"byteLength\":48},"
+    "{\"buffer\":0,\"byteOffset\":48,\"byteLength\":4}],"
+    "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,"
+    "\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},"
+    "{\"bufferView\":1,\"componentType\":5121,\"count\":4,\"type\":\"SCALAR\"}]}";
+  static const uint32_t loop[]  = {0, 1, 1, 2, 2, 3, 3, 0};
+  static const uint32_t strip[] = {0, 1, 2, 2, 1, 3};
+  static const uint32_t fan[]   = {0, 1, 2, 0, 2, 3};
+  AkSceneRenderData  *data = NULL;
+  AkRenderGroup      *group;
+  AkRenderBatch      *batch;
+  AkRenderBatchRange *range;
+  AkDoc              *doc = NULL;
+  const uint32_t     *expected;
+  const char         *dir;
+  FILE               *file;
+  char                path[PATH_MAX];
+  uint32_t            i, j, k, n, seen = 0u;
+  int                 fd;
+
+  dir = getenv("TMPDIR");
+  snprintf(path, sizeof(path), "%s/assetkit-modes-XXXXXX", dir && *dir ? dir : "/tmp");
+  fd = mkstemp(path);
+  ASSERT(fd >= 0);
+  file = fdopen(fd, "wb");
+  ASSERT(file != NULL);
+  ASSERT(fputs(source, file) >= 0);
+  ASSERT(fclose(file) == 0);
+  ASSERT(ak_load(&doc, path, AK_FILE_TYPE_GLTF) == AK_OK && doc && doc->scene);
+  unlink(path);
+
+  ASSERT(ak_sceneBuildRenderData(doc->scene, &data) == AK_OK && data);
+  ASSERT(data->includedPrimitiveCount == 4 && !data->skippedPrimitiveCount);
+  group = &data->groups[data->rootGroupIndex];
+  if (!group->batchCount && group->instanceCount == 1u)
+    group = &data->groups[group->instances[0].targetGroupIndex];
+  ASSERT(group->batchCount > 0u);
+  for (i = 0u; i < group->batchCount; i++) {
+    batch = &group->batches[i];
+    ASSERT(batch->rangeCount && batch->vertexCount == 4u * batch->rangeCount);
+    for (j = 0u; j < batch->rangeCount; j++) {
+      range = &batch->ranges[j];
+      if (batch->primitiveType == AK_PRIMITIVE_LINES) {
+        n = ((AkLines *)range->primitive)->mode == AK_LINE_LOOP ? 8u : 6u;
+        expected = loop;
+        seen |= n == 8u ? 1u : 2u;
+      } else {
+        n = 6u;
+        expected = ((AkTriangles *)range->primitive)->mode == AK_TRIANGLE_FAN ? fan : strip;
+        seen |= expected == fan ? 4u : 8u;
+      }
+
+      ASSERT(range->indexCount == n);
+      ASSERT(range->firstIndex + n <= batch->indexCount);
+      for (k = 0u; k < n; k++) {
+        ASSERT(batch->indices[range->firstIndex + k] == 4u * j + expected[k]);
+      }
+    }
+  }
+  ASSERT(seen == 15u);
+  ak_sceneRenderDataFree(data);
+  ak_free(doc);
+
+  TEST_SUCCESS
+}

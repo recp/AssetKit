@@ -61,6 +61,8 @@ typedef struct AkRenderBatchRange {
 
 /*
  * A static render batch has one material and one canonical vertex layout.
+ * Indices form independent points, lines or triangles. Strips, fans and loops
+ * expand within each range. The source primitive keeps its original mode.
  * source* fields identify a representative source item for consumers that
  * need to resolve texture-coordinate bindings while creating the material.
  */
