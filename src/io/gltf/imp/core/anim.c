@@ -765,6 +765,7 @@ gltf_animResolveMaterialExt(AkGLTFState * __restrict gst,
   AkMaterialIridescenceFeature         *iriFeature;
   AkMaterialVolumeFeature              *volumeFeature;
   AkMaterialAnisotropyFeature          *anisoFeature;
+  AkMaterialRetroreflectionFeature     *retroFeature;
   AkMaterialDispersionFeature          *dispFeature;
   AkMaterialDiffuseTransmissionFeature *dtFeature;
   size_t                                extLen;
@@ -906,6 +907,32 @@ gltf_animResolveMaterialExt(AkGLTFState * __restrict gst,
                                        _s_ak_transmission,
                                        0.0f,
                                        transmissionFeature->factor ? transmissionFeature->factor->texture : NULL,
+                                       AK_TEXTURE_COLORSPACE_LINEAR,
+                                       AK_TEXTURE_CHANNEL_R);
+    return gltf_animResolveTexTransform(
+             gst, ch,
+             gltf_animEnsureInputTexRef(gst,
+                                        input,
+                                        &input->texture,
+                                        input,
+                                        AK_TEXTURE_COLORSPACE_LINEAR,
+                                        AK_TEXTURE_CHANNEL_R),
+             p, end);
+  }
+
+  if (gltf_animSegEq(ext, extLen, _s_gltf_KHR_materials_retroreflection)
+      && gltf_animSegEq(seg, segLen, _s_gltf_retroreflectionTexture)) {
+    retroFeature = (void*)gltf_animEnsureMaterialFeature(
+                                  gst,
+                                  surface,
+                                  AK_MATERIAL_FEATURE_RETROREFLECTION,
+                                  sizeof(*retroFeature));
+    input = gltf_animEnsureScalarInput(gst,
+                                       retroFeature,
+                                       &retroFeature->factor,
+                                       _s_ak_retroreflection,
+                                       0.0f,
+                                       retroFeature->factor ? retroFeature->factor->texture : NULL,
                                        AK_TEXTURE_COLORSPACE_LINEAR,
                                        AK_TEXTURE_CHANNEL_R);
     return gltf_animResolveTexTransform(
@@ -1140,6 +1167,24 @@ gltf_animResolveMaterialExt(AkGLTFState * __restrict gst,
                                        _s_ak_transmission,
                                        0.0f,
                                        transmissionFeature->factor ? transmissionFeature->factor->texture : NULL,
+                                       AK_TEXTURE_COLORSPACE_LINEAR,
+                                       AK_TEXTURE_CHANNEL_R);
+    return gltf_animSetFloatTarget(gst, ch, &input->value[0]);
+  }
+
+  if (gltf_animSegEq(ext, extLen, _s_gltf_KHR_materials_retroreflection)
+      && gltf_animSegEq(seg, segLen, _s_gltf_retroreflectionFactor)) {
+    retroFeature = (void*)gltf_animEnsureMaterialFeature(
+                                  gst,
+                                  surface,
+                                  AK_MATERIAL_FEATURE_RETROREFLECTION,
+                                  sizeof(*retroFeature));
+    input = gltf_animEnsureScalarInput(gst,
+                                       retroFeature,
+                                       &retroFeature->factor,
+                                       _s_ak_retroreflection,
+                                       0.0f,
+                                       retroFeature->factor ? retroFeature->factor->texture : NULL,
                                        AK_TEXTURE_COLORSPACE_LINEAR,
                                        AK_TEXTURE_CHANNEL_R);
     return gltf_animSetFloatTarget(gst, ch, &input->value[0]);

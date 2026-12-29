@@ -936,5 +936,11 @@ _AK_EXTERN const char _s_gltf_pool_1[];
 #define _s_gltf_cameraDistance_len 14
 #define _s_gltf_KHR_gaussian_splatting_compression_spz_2 _s_gltf_1(1828)
 #define _s_gltf_KHR_gaussian_splatting_compression_spz_2_len 40
+#define _s_gltf_KHR_materials_retroreflection _s_gltf_1(1869)
+#define _s_gltf_KHR_materials_retroreflection_len 29
+#define _s_gltf_retroreflectionFactor _s_gltf_1(1899)
+#define _s_gltf_retroreflectionFactor_len 21
+#define _s_gltf_retroreflectionTexture _s_gltf_1(1921)
+#define _s_gltf_retroreflectionTexture_len 22
 
 #endif /* gltf_strpool_h */

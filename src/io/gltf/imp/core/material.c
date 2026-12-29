@@ -726,6 +726,34 @@ gltf_materialParseAnisotropy(AkGLTFState       * __restrict gst,
 
 static
 void
+gltf_materialParseRetroreflection(AkGLTFState       * __restrict gst,
+                                  AkMaterialSurface * __restrict surface,
+                                  json_t            * __restrict jspec) {
+  AkMaterialRetroreflectionFeature *retro;
+  json_t                           *texture;
+  float                             weight;
+
+  retro = (void*)gltf_materialEnsureFeature(gst,
+                                            surface,
+                                            AK_MATERIAL_FEATURE_RETROREFLECTION,
+                                            sizeof(*retro));
+
+  weight  = json_float(GLTF_JSON_GET(jspec, retroreflectionFactor), 0.0f);
+  texture = GLTF_JSON_GET(jspec, retroreflectionTexture);
+  gltf_materialScalar(gst,
+                      retro,
+                      &retro->factor,
+                      _s_ak_retroreflection,
+                      weight,
+                      texture ? gltf_materialTexRef(gst, retro, texture,
+                                                    AK_TEXTURE_COLORSPACE_LINEAR,
+                                                    AK_TEXTURE_CHANNEL_R) : NULL,
+                      AK_TEXTURE_COLORSPACE_LINEAR,
+                      AK_TEXTURE_CHANNEL_R);
+}
+
+static
+void
 gltf_materialParseDispersion(AkGLTFState       * __restrict gst,
                              AkMaterialSurface * __restrict surface,
                              json_t            * __restrict jspec) {
@@ -1012,6 +1040,9 @@ gltf_materials(json_t * __restrict jmaterial,
 
       if ((jspec = GLTF_JSON_GET(jext, KHR_materials_anisotropy)))
         gltf_materialParseAnisotropy(gst, surface, jspec);
+
+      if ((jspec = GLTF_JSON_GET(jext, KHR_materials_retroreflection)))
+        gltf_materialParseRetroreflection(gst, surface, jspec);
 
       if ((jspec = GLTF_JSON_GET(jext, KHR_materials_dispersion)))
         gltf_materialParseDispersion(gst, surface, jspec);

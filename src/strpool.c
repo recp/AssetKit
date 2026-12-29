@@ -170,6 +170,7 @@ const char _s_ak_pool_0[] =
 "alternatives\0"
 "alternative\0"
 "item\0"
+"retroreflection\0"
 ;
 
 #undef _AK_STRPOOL_

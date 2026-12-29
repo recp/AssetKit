@@ -121,6 +121,11 @@ ak__materialInputByName(AkMaterialSurface * __restrict surface,
         AK_MATERIAL_MATCH_INPUT(f->thickness);
         break;
       }
+      case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+        AkMaterialRetroreflectionFeature *f = (void*)feature;
+        AK_MATERIAL_MATCH_INPUT(f->factor);
+        break;
+      }
       case AK_MATERIAL_FEATURE_ANISOTROPY: {
         AkMaterialAnisotropyFeature *f = (void*)feature;
         AK_MATERIAL_MATCH_INPUT(f->strength);

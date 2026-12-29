@@ -1324,5 +1324,13 @@ _AK_EXTERN const char _s_ak_pool_0[];
 #define _s_item_u32_exact _s_ak_item_u32_exact
 #define _s_item_u64 _s_ak_item_u64
 #define _s_item_u64_exact _s_ak_item_u64_exact
+#define _s_ak_retroreflection _s_ak_0(1451)
+#define _s_ak_retroreflection_len 15
+#define _s_ak_retroreflection_u64_prefix 0x6665726f72746572ull
+#define _s_ak_retroreflection_last 'n'
+#define _s_retroreflection _s_ak_retroreflection
+#define _s_retroreflection_len _s_ak_retroreflection_len
+#define _s_retroreflection_u64_prefix _s_ak_retroreflection_u64_prefix
+#define _s_retroreflection_last _s_ak_retroreflection_last
 
 #endif /* ak_strpool_h */

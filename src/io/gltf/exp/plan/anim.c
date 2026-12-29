@@ -39,6 +39,7 @@
 #define GLTF_EXP_TEX_ROLE_ANISOTROPY                 17u
 #define GLTF_EXP_TEX_ROLE_DIFFUSE_TRANSMISSION       18u
 #define GLTF_EXP_TEX_ROLE_DIFFUSE_TRANSMISSION_COLOR 19u
+#define GLTF_EXP_TEX_ROLE_RETROREFLECTION            20u
 
 #define GLTF_EXP_MAT_PTR_BASE_COLOR                   1u
 #define GLTF_EXP_MAT_PTR_METALLIC                     2u
@@ -69,6 +70,7 @@
 #define GLTF_EXP_MAT_PTR_DISPERSION                   27u
 #define GLTF_EXP_MAT_PTR_DIFFUSE_TRANSMISSION         28u
 #define GLTF_EXP_MAT_PTR_DIFFUSE_TRANSMISSION_COLOR   29u
+#define GLTF_EXP_MAT_PTR_RETROREFLECTION              30u
 
 AK_HIDE
 AkInput*
@@ -512,6 +514,14 @@ gltf_anim_feature_value_matches(AkMaterialFeature * __restrict feature,
       }
       break;
     }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f = (AkMaterialRetroreflectionFeature *)feature;
+      if (gltf_anim_input_matches_value(f->factor, target)) {
+        *prop = GLTF_EXP_MAT_PTR_RETROREFLECTION;
+        return true;
+      }
+      break;
+    }
     case AK_MATERIAL_FEATURE_SHEEN: {
       AkMaterialSheenFeature *f = (AkMaterialSheenFeature *)feature;
       if (gltf_anim_input_matches_value(f->color, target)) {
@@ -758,6 +768,11 @@ gltf_anim_feature_texture_matches(AkMaterialFeature * __restrict feature,
     case AK_MATERIAL_FEATURE_TRANSMISSION: {
       AkMaterialTransmissionFeature *f = (AkMaterialTransmissionFeature *)feature;
       return role == GLTF_EXP_TEX_ROLE_TRANSMISSION
+             && gltf_anim_input_transform_prop(f->factor, target, prop);
+    }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f = (AkMaterialRetroreflectionFeature *)feature;
+      return role == GLTF_EXP_TEX_ROLE_RETROREFLECTION
              && gltf_anim_input_transform_prop(f->factor, target, prop);
     }
     case AK_MATERIAL_FEATURE_SHEEN: {

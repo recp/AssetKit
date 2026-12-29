@@ -325,6 +325,10 @@ gltf_material_core_extension_skip(const char * __restrict name,
                              _s_gltf_KHR_materials_transmission_len)
          || ak_str_eq_fast(name,
                              nameLen,
+                             _s_gltf_KHR_materials_retroreflection,
+                             _s_gltf_KHR_materials_retroreflection_len)
+         || ak_str_eq_fast(name,
+                             nameLen,
                              _s_gltf_KHR_materials_sheen,
                              _s_gltf_KHR_materials_sheen_len)
          || ak_str_eq_fast(name,
@@ -502,6 +506,11 @@ gltf_material_feature_binding_equal(
       f = (AkMaterialTransmissionFeature *)feature;
       return GLTF_INPUT_BINDING_EQUAL(f->factor);
     }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f;
+      f = (AkMaterialRetroreflectionFeature *)feature;
+      return GLTF_INPUT_BINDING_EQUAL(f->factor);
+    }
     case AK_MATERIAL_FEATURE_SHEEN: {
       AkMaterialSheenFeature *f = (AkMaterialSheenFeature *)feature;
       return GLTF_INPUT_BINDING_EQUAL(f->color)
@@ -668,6 +677,8 @@ gltf_material_feature_extension_mask(AkMaterialFeature * __restrict feature) {
       return GLTF_EXP_MAT_EXT_SPECULAR_GLOSSINESS;
     case AK_MATERIAL_FEATURE_TRANSMISSION:
       return GLTF_EXP_MAT_EXT_TRANSMISSION;
+    case AK_MATERIAL_FEATURE_RETROREFLECTION:
+      return GLTF_EXP_MAT_EXT_RETROREFLECTION;
     case AK_MATERIAL_FEATURE_SHEEN:
       return GLTF_EXP_MAT_EXT_SHEEN;
     case AK_MATERIAL_FEATURE_IRIDESCENCE:
@@ -776,6 +787,13 @@ gltf_material_feature_texture_extension_mask(
       AkMaterialTransmissionFeature *f;
 
       f = (AkMaterialTransmissionFeature *)feature;
+      mask |= gltf_material_input_extension_mask(st, prim, f->factor);
+      break;
+    }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f;
+
+      f = (AkMaterialRetroreflectionFeature *)feature;
       mask |= gltf_material_input_extension_mask(st, prim, f->factor);
       break;
     }
@@ -934,6 +952,10 @@ gltf_write_material_extensions_used(GLTFExpWriter * __restrict w,
     gltf_write_extension_name(w, comma,
                               _s_gltf_KHR_materials_transmission,
                               _s_gltf_KHR_materials_transmission_len);
+  if (mask & GLTF_EXP_MAT_EXT_RETROREFLECTION)
+    gltf_write_extension_name(w, comma,
+                              _s_gltf_KHR_materials_retroreflection,
+                              _s_gltf_KHR_materials_retroreflection_len);
   if (mask & GLTF_EXP_MAT_EXT_SHEEN)
     gltf_write_extension_name(w, comma,
                               _s_gltf_KHR_materials_sheen,
@@ -1946,6 +1968,26 @@ gltf_write_transmission_extension(GLTFExpWriter                 * __restrict w,
 
 static
 void
+gltf_write_retroreflection_extension(GLTFExpWriter                    * __restrict w,
+                                     GLTFExpState                     * __restrict st,
+                                     AkMeshPrimitive                  * __restrict prim,
+                                     AkInstanceGeometry               * __restrict inst,
+                                     AkMaterialRetroreflectionFeature * __restrict f) {
+  bool comma;
+
+  comma = false;
+  gltf_w_ch(w, '{');
+  gltf_write_scalar_input(w, st, prim, inst, f->factor, 0.0f,
+                          _s_gltf_retroreflectionFactor,
+                          _s_gltf_retroreflectionFactor_len,
+                          _s_gltf_retroreflectionTexture,
+                          _s_gltf_retroreflectionTexture_len,
+                          &comma);
+  gltf_w_ch(w, '}');
+}
+
+static
+void
 gltf_write_sheen_extension(GLTFExpWriter         * __restrict w,
                            GLTFExpState          * __restrict st,
                            AkMeshPrimitive       * __restrict prim,
@@ -2170,6 +2212,9 @@ gltf_write_feature_extension(GLTFExpWriter      * __restrict w,
     case AK_MATERIAL_FEATURE_TRANSMISSION:
       gltf_write_transmission_extension(w, st, prim, inst, (void *)feature);
       break;
+    case AK_MATERIAL_FEATURE_RETROREFLECTION:
+      gltf_write_retroreflection_extension(w, st, prim, inst, (void *)feature);
+      break;
     case AK_MATERIAL_FEATURE_SHEEN:
       gltf_write_sheen_extension(w, st, prim, inst, (void *)feature);
       break;
@@ -2306,6 +2351,12 @@ gltf_write_material_extensions(GLTFExpWriter      * __restrict w,
           w, &comma,
           _s_gltf_KHR_materials_transmission,
           _s_gltf_KHR_materials_transmission_len);
+        break;
+      case AK_MATERIAL_FEATURE_RETROREFLECTION:
+        gltf_write_material_extension_entry(
+          w, &comma,
+          _s_gltf_KHR_materials_retroreflection,
+          _s_gltf_KHR_materials_retroreflection_len);
         break;
       case AK_MATERIAL_FEATURE_SHEEN:
         gltf_write_material_extension_entry(

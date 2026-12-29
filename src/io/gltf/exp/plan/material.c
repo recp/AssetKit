@@ -178,6 +178,12 @@ gltf_plan_material_feature(GLTFExpState      * __restrict st,
       f = (AkMaterialTransmissionFeature *)feature;
       return gltf_plan_material_input(st, f->factor);
     }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f;
+
+      f = (AkMaterialRetroreflectionFeature *)feature;
+      return gltf_plan_material_input(st, f->factor);
+    }
     case AK_MATERIAL_FEATURE_SHEEN: {
       AkMaterialSheenFeature *f;
 

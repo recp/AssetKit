@@ -289,5 +289,8 @@
   "generatorAssetKit": "AssetKit",
   "ellipse": "ellipse",
   "cameraDistance": "cameraDistance",
-  "KHR_gaussian_splatting_compression_spz_2": "KHR_gaussian_splatting_compression_spz_2"
+  "KHR_gaussian_splatting_compression_spz_2": "KHR_gaussian_splatting_compression_spz_2",
+  "KHR_materials_retroreflection": "KHR_materials_retroreflection",
+  "retroreflectionFactor": "retroreflectionFactor",
+  "retroreflectionTexture": "retroreflectionTexture"
 }

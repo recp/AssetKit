@@ -653,6 +653,10 @@ gltf_material_feature_compatible(GLTFExpState       * __restrict st,
       AkMaterialTransmissionFeature *f = (AkMaterialTransmissionFeature *)feature;
       return gltf_material_input_compatible(st, prim, inst, f->factor, plannedOnly);
     }
+    case AK_MATERIAL_FEATURE_RETROREFLECTION: {
+      AkMaterialRetroreflectionFeature *f = (AkMaterialRetroreflectionFeature *)feature;
+      return gltf_material_input_compatible(st, prim, inst, f->factor, plannedOnly);
+    }
     case AK_MATERIAL_FEATURE_SHEEN: {
       AkMaterialSheenFeature *f = (AkMaterialSheenFeature *)feature;
       return gltf_material_input_compatible(st, prim, inst, f->color, plannedOnly)

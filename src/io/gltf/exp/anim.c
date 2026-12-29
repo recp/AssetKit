@@ -40,6 +40,7 @@
 #define GLTF_EXP_TEX_ROLE_ANISOTROPY                 17u
 #define GLTF_EXP_TEX_ROLE_DIFFUSE_TRANSMISSION       18u
 #define GLTF_EXP_TEX_ROLE_DIFFUSE_TRANSMISSION_COLOR 19u
+#define GLTF_EXP_TEX_ROLE_RETROREFLECTION            20u
 
 #define GLTF_EXP_MAT_PTR_BASE_COLOR                   1u
 #define GLTF_EXP_MAT_PTR_METALLIC                     2u
@@ -70,6 +71,7 @@
 #define GLTF_EXP_MAT_PTR_DISPERSION                   27u
 #define GLTF_EXP_MAT_PTR_DIFFUSE_TRANSMISSION         28u
 #define GLTF_EXP_MAT_PTR_DIFFUSE_TRANSMISSION_COLOR   29u
+#define GLTF_EXP_MAT_PTR_RETROREFLECTION              30u
 
 static
 void
@@ -304,6 +306,15 @@ gltf_write_anim_pointer_texture_transform(GLTFExpWriter          * __restrict w,
                                                _s_gltf_KHR_materials_transmission_len,
                                                _s_gltf_transmissionTexture,
                                                _s_gltf_transmissionTexture_len,
+                                               channel->pointerProp);
+      return;
+    case GLTF_EXP_TEX_ROLE_RETROREFLECTION:
+      gltf_write_anim_pointer_material_tex_ext(w,
+                                               channel->nodeIndex,
+                                               _s_gltf_KHR_materials_retroreflection,
+                                               _s_gltf_KHR_materials_retroreflection_len,
+                                               _s_gltf_retroreflectionTexture,
+                                               _s_gltf_retroreflectionTexture_len,
                                                channel->pointerProp);
       return;
     case GLTF_EXP_TEX_ROLE_SHEEN_COLOR:
@@ -603,6 +614,14 @@ gltf_write_anim_pointer_material_value(GLTFExpWriter          * __restrict w,
                                                 _s_gltf_KHR_materials_transmission_len,
                                                 _s_gltf_transmissionFactor,
                                                 _s_gltf_transmissionFactor_len);
+      return;
+    case GLTF_EXP_MAT_PTR_RETROREFLECTION:
+      gltf_write_anim_pointer_material_prop_ext(w,
+                                                channel->nodeIndex,
+                                                _s_gltf_KHR_materials_retroreflection,
+                                                _s_gltf_KHR_materials_retroreflection_len,
+                                                _s_gltf_retroreflectionFactor,
+                                                _s_gltf_retroreflectionFactor_len);
       return;
     case GLTF_EXP_MAT_PTR_SHEEN_COLOR:
       gltf_write_anim_pointer_material_prop_ext(w,

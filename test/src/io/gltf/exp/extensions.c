@@ -28,7 +28,8 @@ TEST_IMPL(gltf_export_material_extensions) {
   AkMaterial                 *mat;
   AkMaterialSurface          *surface;
   AkMaterialClearcoatFeature *clearcoat;
-  AkMaterialSpecularFeature  *specular;
+  AkMaterialSpecularFeature        *specular;
+  AkMaterialRetroreflectionFeature *retro;
   AkMaterialInput            *clearcoatFactor;
   AkMaterialInput            *specularColor;
   AK_TEST_EXPORT_GLTF_PATHS("assetkit_export_material_ext");
@@ -58,6 +59,7 @@ TEST_IMPL(gltf_export_material_extensions) {
   surface         = ak_heap_calloc(heap, mat, sizeof(*surface));
   clearcoat       = ak_heap_calloc(heap, surface, sizeof(*clearcoat));
   specular        = ak_heap_calloc(heap, surface, sizeof(*specular));
+  retro           = ak_heap_calloc(heap, surface, sizeof(*retro));
   clearcoatFactor = ak_test_material_input(heap, clearcoat);
   specularColor = ak_test_material_input(heap, specular);
 
@@ -71,6 +73,12 @@ TEST_IMPL(gltf_export_material_extensions) {
   clearcoat->factor           = clearcoatFactor;
   specular->base.type         = AK_MATERIAL_FEATURE_SPECULAR;
   specular->color             = specularColor;
+  specular->base.next         = &retro->base;
+  retro->base.type            = AK_MATERIAL_FEATURE_RETROREFLECTION;
+  retro->factor               = ak_test_material_input(heap, retro);
+  retro->factor->source       = AK_MATERIAL_INPUT_CONSTANT;
+  retro->factor->valueType    = AK_MATERIAL_VALUE_FLOAT;
+  retro->factor->value[0]     = 0.625f;
   clearcoatFactor->source     = AK_MATERIAL_INPUT_CONSTANT;
   clearcoatFactor->valueType  = AK_MATERIAL_VALUE_FLOAT;
   clearcoatFactor->value[0]   = 0.7f;
@@ -94,6 +102,8 @@ TEST_IMPL(gltf_export_material_extensions) {
   ASSERT(ak_test_file_contains(gltfPath, "\"ior\":1.33000004"));
   ASSERT(ak_test_file_contains(gltfPath, "\"KHR_materials_clearcoat\""));
   ASSERT(ak_test_file_contains(gltfPath, "\"clearcoatFactor\":0.699999988"));
+  ASSERT(ak_test_file_contains(gltfPath, "\"KHR_materials_retroreflection\""));
+  ASSERT(ak_test_file_contains(gltfPath, "\"retroreflectionFactor\":0.625"));
   ASSERT(ak_test_file_contains(gltfPath, "\"KHR_materials_specular\""));
   ASSERT(ak_test_file_contains(gltfPath,
                                "\"specularColorFactor\":[0.5,0.600000024,0.699999988]"));

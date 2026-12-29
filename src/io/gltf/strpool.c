@@ -316,6 +316,9 @@ const char _s_gltf_pool_1[] =
 "ellipse\0"
 "cameraDistance\0"
 "KHR_gaussian_splatting_compression_spz_2\0"
+"KHR_materials_retroreflection\0"
+"retroreflectionFactor\0"
+"retroreflectionTexture\0"
 ;
 
 #undef _GLTF_STRPOOL_

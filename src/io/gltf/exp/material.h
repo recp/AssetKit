@@ -39,7 +39,8 @@ typedef enum GLTFExpMaterialExtensionMask {
   GLTF_EXP_MAT_EXT_DIFFUSE_TRANSMISSION = 1u << 11,
   GLTF_EXP_MAT_EXT_TEXTURE_TRANSFORM    = 1u << 12,
   GLTF_EXP_MAT_EXT_SPECULAR_GLOSSINESS  = 1u << 13,
-  GLTF_EXP_MAT_EXT_VOLUME_SCATTER       = 1u << 14
+  GLTF_EXP_MAT_EXT_VOLUME_SCATTER       = 1u << 14,
+  GLTF_EXP_MAT_EXT_RETROREFLECTION       = 1u << 15
 } GLTFExpMaterialExtensionMask;
 
 typedef enum GLTFExpTextureExtensionMask {

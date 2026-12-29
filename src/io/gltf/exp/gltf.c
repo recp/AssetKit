@@ -186,6 +186,8 @@ gltf_root_ext_material_used(uint32_t               mask,
                               KHR_materials_pbrSpecularGlossiness)
          || GLTF_EXP_MAT_USED(GLTF_EXP_MAT_EXT_TRANSMISSION,
                               KHR_materials_transmission)
+         || GLTF_EXP_MAT_USED(GLTF_EXP_MAT_EXT_RETROREFLECTION,
+                              KHR_materials_retroreflection)
          || GLTF_EXP_MAT_USED(GLTF_EXP_MAT_EXT_SHEEN,
                               KHR_materials_sheen)
          || GLTF_EXP_MAT_USED(GLTF_EXP_MAT_EXT_IRIDESCENCE,

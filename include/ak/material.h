@@ -161,7 +161,8 @@ typedef enum AkMaterialFeatureType {
   AK_MATERIAL_FEATURE_SUBSURFACE,
   AK_MATERIAL_FEATURE_CLASSIC,
   AK_MATERIAL_FEATURE_SHADER_NETWORK,
-  AK_MATERIAL_FEATURE_SHININESS
+  AK_MATERIAL_FEATURE_SHININESS,
+  AK_MATERIAL_FEATURE_RETROREFLECTION
 } AkMaterialFeatureType;
 
 typedef struct AkMaterialFeature {
@@ -223,6 +224,11 @@ typedef struct AkMaterialAnisotropyFeature {
   AkMaterialInput  *strength;
   AkMaterialInput  *rotation;
 } AkMaterialAnisotropyFeature;
+
+typedef struct AkMaterialRetroreflectionFeature {
+  AkMaterialFeature base;
+  AkMaterialInput  *factor;
+} AkMaterialRetroreflectionFeature;
 
 typedef struct AkMaterialDispersionFeature {
   AkMaterialFeature base;
