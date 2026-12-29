@@ -996,16 +996,18 @@ TEST_IMPL(dae_export_expands_gpu_instancing_node_instance) {
 }
 
 TEST_IMPL(dae_export_expands_gpu_instancing_direct_node) {
-  AkHeap          *heap;
-  AkDoc           *doc;
-  AkDoc           *roundTrip;
-  AkScene         *scene;
-  AkNode          *root;
-  AkNode          *node;
-  AkGeometry      *geom;
-  AkGpuInstancing *instancing;
-  const char      *outDir  = "./assetkit_export_dae_gpu_instancing_direct";
-  const char      *daePath = "./assetkit_export_dae_gpu_instancing_direct/model.dae";
+  AkHeap            *heap;
+  AkDoc             *doc;
+  AkDoc             *roundTrip;
+  AkScene           *scene;
+  AkNode            *root;
+  AkNode            *node;
+  AkGeometry        *geom;
+  AkGpuInstancing   *instancing;
+  AkSceneRenderData *data = NULL;
+  AkRenderGroup     *group;
+  const char        *outDir  = "./assetkit_export_dae_gpu_instancing_direct";
+  const char        *daePath = "./assetkit_export_dae_gpu_instancing_direct/model.dae";
   const float positions[9] = {
     0.0f, 0.0f, 0.0f,
     1.0f, 0.0f, 0.0f,
@@ -1031,6 +1033,7 @@ TEST_IMPL(dae_export_expands_gpu_instancing_direct_node) {
   ASSERT(node != NULL);
   ASSERT(instancing != NULL);
 
+  root->visible        = true;
   scene->node          = root;
   doc->scene           = scene;
   node->visible        = true;
@@ -1050,6 +1053,15 @@ TEST_IMPL(dae_export_expands_gpu_instancing_direct_node) {
                                                         3,
                                                         2);
   instancing->count       = 2;
+
+  ASSERT(ak_sceneBuildRenderData(scene, &data) == AK_OK);
+  ASSERT(data && data->groupCount == 2u && data->includedPrimitiveCount == 1u);
+  group = &data->groups[data->rootGroupIndex];
+  ASSERT(group->instanceCount == 2u && !group->batchCount);
+  ASSERT(group->instances[0].targetGroupIndex == group->instances[1].targetGroupIndex);
+  ASSERT(group->instances[0].matrix[12] == 0.0f);
+  ASSERT(group->instances[1].matrix[12] == 3.0f);
+  ak_sceneRenderDataFree(data);
 
   ASSERT(ak_export(doc, outDir, AK_FILE_TYPE_DAE) == AK_OK);
   ASSERT(ak_test_file_count(daePath, "<instance_geometry url=\"#geom_0\"") == 2);

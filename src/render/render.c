@@ -195,6 +195,28 @@ ak_render_group_map_rehash(AkRenderBuildState * __restrict state,
 
 static
 bool
+ak_render_new_group(AkRenderBuildState * __restrict state,
+                    AkNode             * __restrict root,
+                    uint32_t           * __restrict index) {
+  if (state->groupCount == UINT32_MAX
+      || !ak_render_reserve((void **)&state->groups,
+                            sizeof(*state->groups),
+                            &state->groupCapacity,
+                            state->groupCount + 1u))
+    return false;
+
+  *index = (uint32_t)state->groupCount;
+  state->groups[state->groupCount] = calloc(1, sizeof(*state->groups[0]));
+  if (!state->groups[state->groupCount])
+    return false;
+  state->groups[state->groupCount]->root = root;
+  state->groupCount++;
+
+  return true;
+}
+
+static
+bool
 ak_render_group_index(AkRenderBuildState * __restrict state,
                       AkNode             * __restrict root,
                       uint32_t           * __restrict index,
@@ -220,21 +242,10 @@ ak_render_group_index(AkRenderBuildState * __restrict state,
     slot = (slot + 1u) & (state->groupMapCapacity - 1u);
   }
 
-  if (state->groupCount == UINT32_MAX
-      || !ak_render_reserve((void **)&state->groups,
-                            sizeof(*state->groups),
-                            &state->groupCapacity,
-                            state->groupCount + 1u))
+  if (!ak_render_new_group(state, root, index))
     return false;
 
-  *index   = (uint32_t)state->groupCount;
   *created = true;
-  state->groups[state->groupCount] = calloc(1, sizeof(*state->groups[0]));
-  if (!state->groups[state->groupCount])
-    return false;
-  state->groups[state->groupCount]->root = root;
-  state->groupCount++;
-
   state->groupMap[slot].root         = root;
   state->groupMap[slot].indexPlusOne = *index + 1u;
   state->groupMapCount++;
@@ -577,26 +588,196 @@ ak_render_build_group(AkRenderBuildState * __restrict state,
 
 static
 bool
-ak_render_group_add_instance(AkRenderBuildState * __restrict state,
-                             AkRenderGroupBuilder * __restrict group,
+ak_render_reserve_instances(AkRenderBuildState   * __restrict state,
+                            AkRenderGroupBuilder * __restrict group,
+                            uint32_t                          count) {
+  if (count > UINT32_MAX - group->instanceCount) {
+    state->result = AK_EINVAL;
+    return false;
+  }
+
+  if (!ak_render_reserve((void **)&group->instances,
+                         sizeof(*group->instances),
+                         &group->instanceCapacity,
+                         group->instanceCount + count)) {
+    state->result = AK_ENOMEM;
+    return false;
+  }
+
+  return true;
+}
+
+static
+void
+ak_render_group_add_instance(AkRenderGroupBuilder * __restrict group,
                              AkNode             * __restrict owner,
                              uint32_t                         targetGroupIndex,
                              mat4                             matrix) {
   AkRenderGroupInstance *instance;
 
-  if (!ak_render_reserve((void **)&group->instances,
-                         sizeof(*group->instances),
-                         &group->instanceCapacity,
-                         group->instanceCount + 1u)) {
+  instance = &group->instances[group->instanceCount++];
+  instance->owner            = owner;
+  instance->targetGroupIndex = targetGroupIndex;
+  memcpy(instance->matrix, matrix, sizeof(instance->matrix));
+}
+
+static
+bool
+ak_render_collect_mesh(AkRenderBuildState   * __restrict state,
+                       AkRenderGroupBuilder * __restrict group,
+                       AkNode               * __restrict node,
+                       mat4                              world,
+                       bool                              visible) {
+  AkInstanceGeometry *instance;
+
+  for (instance = node->geometry;
+       instance;
+       instance = (AkInstanceGeometry *)instance->base.next) {
+    AkGeometry *geometry;
+
+    geometry = ak_instanceObject(&instance->base);
+    if (!visible
+        || instance->skinner
+        || instance->morpher) {
+      ak_render_skip_geometry(state, geometry);
+      continue;
+    }
+    if (!ak_render_add_geometry(state,
+                                group,
+                                node,
+                                geometry,
+                                instance,
+                                world))
+      return false;
+  }
+
+  return true;
+}
+
+/* accessors may interleave TRS with unrelated vertex data. */
+static
+bool
+ak_render_instance_rows(AkAccessor *accessor,
+                        uint32_t    count,
+                        uint32_t    width,
+                        const char **rows,
+                        size_t      *stride) {
+  size_t bytes, available;
+
+  if (!accessor)
+    return true;
+
+  if (accessor->componentType == AKT_FLOAT)
+    bytes = width * sizeof(float);
+  else if (width == 4u && accessor->normalized
+           && (accessor->componentType == AKT_BYTE || accessor->componentType == AKT_SHORT))
+    bytes = width * (accessor->componentType == AKT_BYTE ? 1u : 2u);
+  else
+    return false;
+
+  if (accessor->componentCount != width
+      || accessor->count != count || !accessor->buffer || !accessor->buffer->data
+      || accessor->byteOffset > accessor->buffer->length)
+    return false;
+
+  available = accessor->buffer->length - accessor->byteOffset;
+  *stride   = accessor->byteStride ? accessor->byteStride : bytes;
+  if (*stride < bytes || available < bytes || count - 1u > (available - bytes) / *stride)
+    return false;
+
+  *rows = (const char *)accessor->buffer->data + accessor->byteOffset;
+  return true;
+}
+
+/* EXT_mesh_gpu_instancing repeats only the mesh. keep the children,
+ * camera and light on the original node. */
+static
+bool
+ak_render_gpu_instances(AkRenderBuildState   * __restrict state,
+                        AkRenderGroupBuilder * __restrict group,
+                        AkNode               * __restrict node,
+                        mat4                              world) {
+  mat4                  local, matrix;
+  versor                rotation;
+  AkAccessor            row;
+  vec3                  scale;
+  AkGpuInstancing      *gpu;
+  AkRenderGroupBuilder *mesh;
+  const char           *t = NULL, *q = NULL, *s = NULL;
+  size_t                ts = 0u, qs = 0u, ss = 0u;
+  uint32_t              index, i;
+
+  gpu = node->gpuInstancing;
+  if (!gpu->count || (!gpu->translation && !gpu->rotation && !gpu->scale)
+      || !ak_render_instance_rows(gpu->translation, gpu->count, 3u, &t, &ts)
+      || !ak_render_instance_rows(gpu->rotation, gpu->count, 4u, &q, &qs)
+      || !ak_render_instance_rows(gpu->scale, gpu->count, 3u, &s, &ss)) {
+    state->result = AK_EINVAL;
+    return false;
+  }
+
+  if (!ak_render_new_group(state, NULL, &index)) {
     state->result = AK_ENOMEM;
     return false;
   }
 
-  instance = &group->instances[group->instanceCount++];
-  memset(instance, 0, sizeof(*instance));
-  instance->owner            = owner;
-  instance->targetGroupIndex = targetGroupIndex;
-  memcpy(instance->matrix, matrix, sizeof(instance->matrix));
+  mesh = state->groups[index];
+  glm_mat4_identity(local);
+  if (!ak_render_collect_mesh(state, mesh, node, local, true))
+    return false;
+  mesh->status = 2u;
+  if (!mesh->jobCount)
+    return true;
+
+  if (!ak_render_reserve_instances(state, group, gpu->count))
+    return false;
+
+  /* raw signed rotations are possible when quantized accessors are retained. */
+  if (q && gpu->rotation->componentType != AKT_FLOAT) {
+    row       = *gpu->rotation;
+    row.count = 1u;
+  }
+
+  for (i = 0u; i < gpu->count; i++) {
+    if (q) {
+      if (gpu->rotation->componentType == AKT_FLOAT) {
+        memcpy(rotation, q + i * qs, sizeof(versor));
+      } else {
+        row.byteOffset = gpu->rotation->byteOffset + i * qs;
+        if (ak_accessorAsFloat(&row, rotation, 4u) != 4u) {
+          state->result = AK_EINVAL;
+          return false;
+        }
+      }
+
+      if (!glm_vec4_isvalid(rotation) || glm_vec4_norm2(rotation) < 1e-12f) {
+        state->result = AK_EINVAL;
+        return false;
+      }
+      glm_quat_normalize(rotation);
+      glm_quat_mat4(rotation, local);
+    } else {
+      glm_mat4_identity(local);
+    }
+
+    if (s) {
+      memcpy(scale, s + i * ss, sizeof(vec3));
+      glm_scale(local, scale);
+    }
+
+    if (t)
+      memcpy(local[3], t + i * ts, sizeof(vec3));
+
+    glm_mul(world, local, matrix);
+    if (!glm_vec4_isvalid(matrix[0]) || !glm_vec4_isvalid(matrix[1])
+        || !glm_vec4_isvalid(matrix[2]) || !glm_vec4_isvalid(matrix[3])) {
+      state->result = AK_EINVAL;
+      return false;
+    }
+
+    ak_render_group_add_instance(group, node, index, matrix);
+  }
+
   return true;
 }
 
@@ -609,7 +790,6 @@ ak_render_collect_group_node(AkRenderBuildState * __restrict state,
                              bool                             parentVisible,
                              uint32_t                         depth) {
   AkRenderGroupBuilder *group;
-  AkInstanceGeometry   *instance;
   AkInstanceNode       *nodeInstance;
   AkNode               *child;
   mat4                  local, world;
@@ -627,26 +807,11 @@ ak_render_collect_group_node(AkRenderBuildState * __restrict state,
   glm_mat4_mul(parentWorld, local, world);
   visible = parentVisible && node->visible;
 
-  for (instance = node->geometry;
-       instance;
-       instance = (AkInstanceGeometry *)instance->base.next) {
-    AkGeometry *geometry;
-
-    geometry = ak_instanceObject(&instance->base);
-    if (!visible
-        || node->gpuInstancing
-        || instance->skinner
-        || instance->morpher) {
-      ak_render_skip_geometry(state, geometry);
-      continue;
-    }
-    if (!ak_render_add_geometry(state,
-                                group,
-                                node,
-                                geometry,
-                                instance,
-                                world))
+  if (visible && node->gpuInstancing && node->geometry) {
+    if (!ak_render_gpu_instances(state, group, node, world))
       return false;
+  } else if (!ak_render_collect_mesh(state, group, node, world, visible)) {
+    return false;
   }
 
   for (child = node->chld; child; child = child->next) {
@@ -689,12 +854,10 @@ ak_render_collect_group_node(AkRenderBuildState * __restrict state,
       return false;
 
     group = state->groups[groupIndex];
-    if (!ak_render_group_add_instance(state,
-                                      group,
-                                      node,
-                                      targetGroupIndex,
-                                      world))
+    if (!ak_render_reserve_instances(state, group, 1u))
       return false;
+
+    ak_render_group_add_instance(group, node, targetGroupIndex, world);
   }
 
   return true;

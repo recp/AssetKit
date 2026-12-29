@@ -10,10 +10,12 @@ static
 bool
 gltf_ext_instanceAccOK(AkAccessor * __restrict acc,
                        uint32_t                componentCount) {
-  return acc
-         && acc->componentType == AKT_FLOAT
-         && acc->componentCount == componentCount
-         && acc->count > 0;
+  if (!acc || acc->componentCount != componentCount || !acc->count)
+    return false;
+
+  return acc->componentType == AKT_FLOAT
+         || (componentCount == 4u && acc->normalized
+             && (acc->componentType == AKT_BYTE || acc->componentType == AKT_SHORT));
 }
 
 /* EXT_mesh_gpu_instancing: pull the per-instance TRS accessor refs out of

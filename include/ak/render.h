@@ -98,7 +98,7 @@ typedef struct AkRenderGroupInstance {
 typedef struct AkRenderGroup {
   AkRenderBatch         *batches;
   AkRenderGroupInstance *instances;
-  struct AkNode         *sourceRoot;
+  struct AkNode         *sourceRoot; /* NULL for a mesh-only instance prototype */
   uint32_t               batchCount;
   uint32_t               instanceCount;
 } AkRenderGroup;
@@ -117,7 +117,8 @@ typedef struct AkSceneRenderData {
  * The source AkScene and AkDoc are not changed. POSITION values are baked to
  * their compact group's coordinates; NORMAL and TANGENT values use the
  * inverse-transpose normal matrix. instance_node DAG edges remain references
- * to shared groups. Only fully supported static primitives are included.
+ * to shared groups. EXT_mesh_gpu_instancing shares a mesh-only group across
+ * its transforms. Only fully supported static primitives are included.
  *
  * A consumer that requires an all-or-nothing fast path should use the result
  * only when skippedPrimitiveCount == 0.
