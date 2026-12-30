@@ -680,7 +680,8 @@ test_write_gltf_alpha_modes(const char *path) {
 
   fputs("{"
         "\"asset\":{\"version\":\"2.0\"},"
-        "\"extensionsUsed\":[\"EXT_texture_webp\"],"
+        "\"extensionsUsed\":[\"EXT_texture_webp\",\"KHR_materials_sheen\","
+        "\"KHR_materials_diffuse_transmission\"],"
         "\"materials\":["
         "{\"name\":\"opaque_alpha\","
         "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,0.25]}},"
@@ -691,6 +692,12 @@ test_write_gltf_alpha_modes(const char *path) {
         "{\"name\":\"mask_alpha\",\"alphaMode\":\"MASK\",\"alphaCutoff\":0.33,"
         "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,0.5]}},"
         "{\"name\":\"textured_roles\","
+        "\"extensions\":{"
+        "\"KHR_materials_sheen\":{\"sheenColorTexture\":{\"index\":0},"
+        "\"sheenColorFactor\":[0.25,0.5,0.75]},"
+        "\"KHR_materials_diffuse_transmission\":{"
+        "\"diffuseTransmissionColorTexture\":{\"index\":1},"
+        "\"diffuseTransmissionColorFactor\":[0.5,0.25,0]}},"
         "\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},"
         "\"metallicRoughnessTexture\":{\"index\":1}}},"
         "{\"name\":\"specular_glossiness_texture\","
@@ -1570,8 +1577,10 @@ TEST_IMPL(material_gltf_alpha_modes) {
   AkMaterial  *scatter;
   AkDoc       *docWithExtras;
   AkMaterial  *scatterWithExtras;
-  AkMaterialSubsurfaceFeature *subsurface;
-  AkMaterialSpecularGlossinessFeature *sg;
+  AkMaterialSubsurfaceFeature          *subsurface;
+  AkMaterialSheenFeature               *sheen;
+  AkMaterialDiffuseTransmissionFeature *sheet;
+  AkMaterialSpecularGlossinessFeature  *sg;
   char          dirTemplate[PATH_MAX];
   char         *tmpdir;
   char          gltfPath[PATH_MAX];
@@ -1623,6 +1632,14 @@ TEST_IMPL(material_gltf_alpha_modes) {
 
   textured = test_material_by_name(doc, "textured_roles");
   ASSERT(textured && textured->surface);
+  /* both factors follow their textures in the source object. */
+  sheen = (void*)ak_materialFeature(textured->surface, AK_MATERIAL_FEATURE_SHEEN);
+  sheet = (void*)ak_materialFeature(textured->surface, AK_MATERIAL_FEATURE_DIFFUSE_TRANSMISSION);
+  ASSERT(sheen && sheen->color && sheen->color->texture);
+  ASSERT(sheen->color->color.vec[0] == 0.25f && sheen->color->color.vec[2] == 0.75f);
+  ASSERT(sheet && sheet->color && sheet->color->texture);
+  ASSERT(sheet->color->color.vec[0] == 0.5f && sheet->color->color.vec[2] == 0.0f);
+
   /* both key orders must choose the same extension image over the fallback. */
   ASSERT(doc->lib.textures.count == 2u);
   ASSERT(doc->lib.textures.first->image == doc->lib.textures.last->image);

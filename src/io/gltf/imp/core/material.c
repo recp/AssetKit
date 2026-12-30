@@ -203,17 +203,23 @@ gltf_materialColor(AkGLTFState          * __restrict gst,
                    AkTextureColorSpace               textureColorSpace,
                    AkTextureChannels                 channels) {
   AkMaterialInput *input;
+  bool             created;
 
-  input = gltf_materialInput(gst,
-                             parent,
-                             slot,
-                             semantic,
-                             AK_MATERIAL_VALUE_COLOR,
-                             channels);
-  input->color.vec[0] = r;
-  input->color.vec[1] = g;
-  input->color.vec[2] = b;
-  input->color.vec[3] = a;
+  created = *slot == NULL;
+  input   = gltf_materialInput(gst,
+                               parent,
+                               slot,
+                               semantic,
+                               AK_MATERIAL_VALUE_COLOR,
+                               channels);
+
+  /* a texture can follow its authored color factor in the same object. */
+  if (created) {
+    input->color.vec[0] = r;
+    input->color.vec[1] = g;
+    input->color.vec[2] = b;
+    input->color.vec[3] = a;
+  }
 
   if (texture) {
     input->texture = texture;
