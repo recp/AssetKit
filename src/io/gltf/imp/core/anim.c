@@ -1142,8 +1142,6 @@ gltf_animResolveMaterialExt(AkGLTFState * __restrict gst,
 
   if (gltf_animSegEq(ext, extLen, _s_gltf_KHR_materials_emissive_strength)
       && gltf_animSegEq(seg, segLen, _s_gltf_emissiveStrength)) {
-    if (surface->emissiveStrength == 0.0f)
-      surface->emissiveStrength = 1.0f;
     return gltf_animSetFloatTarget(gst, ch, &surface->emissiveStrength);
   }
 
