@@ -1526,11 +1526,8 @@ gltf_animResolveMaterialPointer(AkGLTFState     * __restrict gst,
                                         hasIdx, AK_TARGET_COLOR);
   }
 
-  if (gltf_animSegEq(seg, segLen, _s_gltf_alphaCutoff)) {
-    if (surface->alphaCutoff == 0.0f)
-      surface->alphaCutoff = 0.5f;
+  if (gltf_animSegEq(seg, segLen, _s_gltf_alphaCutoff))
     return gltf_animSetFloatTarget(gst, ch, &surface->alphaCutoff);
-  }
 
   return false;
 }
