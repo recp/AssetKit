@@ -154,7 +154,9 @@ gltf_textures(json_t * __restrict jtex,
       if (GLTF_JSON_KEY_EQ8(jtexVal, sampler)) {
         sampler = gltf_sampler_at(gst, json_int32(jtexVal, -1));
       } else if (GLTF_JSON_KEY_EQ8(jtexVal, source)) {
-        tex->image = gltf_image_at(gst, json_int32(jtexVal, -1));
+        /* a supported extension may precede its fallback in the object. */
+        if (!tex->image)
+          tex->image = gltf_image_at(gst, json_int32(jtexVal, -1));
       } else if (GLTF_JSON_KEY_EQ8(jtexVal, name)) {
         tex->name = json_strdup(jtexVal, gst->heap, tex);
       } else if (gltf_jsonKeyEqLen(jtexVal, _s_gltf_extensions, 10)) {

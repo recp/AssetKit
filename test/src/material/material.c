@@ -680,6 +680,7 @@ test_write_gltf_alpha_modes(const char *path) {
 
   fputs("{"
         "\"asset\":{\"version\":\"2.0\"},"
+        "\"extensionsUsed\":[\"EXT_texture_webp\"],"
         "\"materials\":["
         "{\"name\":\"opaque_alpha\","
         "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,0.25]}},"
@@ -700,8 +701,10 @@ test_write_gltf_alpha_modes(const char *path) {
         "\"extensions\":{\"KHR_materials_volume_scatter\":{"
         "\"multiscatterColor\":[0.1,0.2,0.3],\"scatterAnisotropy\":0.4}}}"
         "],"
-        "\"images\":[{\"uri\":\"pixel.png\"}],"
-        "\"textures\":[{\"source\":0},{\"source\":0}],"
+        "\"images\":[{\"uri\":\"pixel.png\"},{\"uri\":\"pixel.webp\"}],"
+        "\"textures\":["
+        "{\"source\":0,\"extensions\":{\"EXT_texture_webp\":{\"source\":1}}},"
+        "{\"extensions\":{\"EXT_texture_webp\":{\"source\":1}},\"source\":0}],"
         "\"scenes\":[{\"nodes\":[]}],"
         "\"scene\":0"
         "}\n",
@@ -1620,6 +1623,13 @@ TEST_IMPL(material_gltf_alpha_modes) {
 
   textured = test_material_by_name(doc, "textured_roles");
   ASSERT(textured && textured->surface);
+  /* both key orders must choose the same extension image over the fallback. */
+  ASSERT(doc->lib.textures.count == 2u);
+  ASSERT(doc->lib.textures.first->image == doc->lib.textures.last->image);
+  ASSERT(doc->lib.textures.first->image && doc->lib.textures.first->image->source);
+  ASSERT(doc->lib.textures.first->image->source->uri);
+  ASSERT(strcmp(doc->lib.textures.first->image->source->uri, "pixel.webp") == 0);
+
   ASSERT(textured->surface->baseColor->source == AK_MATERIAL_INPUT_TEXTURE);
   ASSERT(textured->surface->baseColor->colorSpace == AK_TEXTURE_COLORSPACE_SRGB);
   ASSERT(textured->surface->metallic->source == AK_MATERIAL_INPUT_TEXTURE);
