@@ -1147,8 +1147,6 @@ gltf_animResolveMaterialExt(AkGLTFState * __restrict gst,
 
   if (gltf_animSegEq(ext, extLen, _s_gltf_KHR_materials_ior)
       && gltf_animSegEq(seg, segLen, _s_gltf_ior)) {
-    if (surface->ior == 0.0f)
-      surface->ior = 1.5f;
     return gltf_animSetFloatTarget(gst, ch, &surface->ior);
   }
 
